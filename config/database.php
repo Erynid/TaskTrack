@@ -1,7 +1,7 @@
 <?php
 /**
  * TaskTrack - Singleton Database Connection (PDO)
- * Tugas 10 - Konfigurasi Environment & Layer Akses Data
+ * Konfigurasi Environment & Layer Akses Data
  */
 
 class Database
@@ -41,8 +41,10 @@ class Database
             $this->conn = new PDO($dsn, $user, $pass, $options);
         } catch (PDOException $e) {
             error_log('[TaskTrack Database Connection Error] ' . $e->getMessage());
-            http_response_code(500);
-            header('Content-Type: application/json; charset=utf-8');
+            if (!headers_sent()) {
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+            }
             echo json_encode([
                 'status' => 'error',
                 'message' => 'Koneksi Database Gagal. Silakan periksa konfigurasi server.'

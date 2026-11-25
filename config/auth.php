@@ -1,7 +1,7 @@
 <?php
 /**
  * TaskTrack - Authentication & Authorization Helper Module
- * Modul 12 OBE: Session Security, Protected Routes, & Role-Based Access Control (RBAC)
+ * Session Security, Protected Routes, & Role-Based Access Control (RBAC)
  */
 
 if (!function_exists('initSecureSession')) {
@@ -95,39 +95,20 @@ if (!function_exists('requireLogin')) {
         }
 
         return [
-            'user_id' => $userId,
-            'role' => getCurrentUserRole()
+            'user_id' => $userId
         ];
     }
 }
 
 if (!function_exists('requireRole')) {
     /**
-     * Helper Otorisasi Role-Based Access Control (Fail-Closed: 403 Forbidden)
+     * Helper Otorisasi (Aplikasi personal task reminder berfokus pada autentikasi & isolasi data per-user)
      *
-     * @param array $roles Daftar role yang diizinkan, misal: ['admin', 'mahasiswa']
+     * @param array $roles Daftar role (opsional)
      */
-    function requireRole(array $roles): void
+    function requireRole(array $roles = []): void
     {
-        // 1. Pastikan pengguna terautentikasi dahulu (401 jika belum)
-        $auth = requireLogin();
-        $userRole = $auth['role'];
-
-        // 2. Periksa apakah role pengguna tercantum pada whitelist role yang diizinkan
-        if (!in_array($userRole, $roles, true)) {
-            if (!headers_sent()) {
-                http_response_code(403);
-                header('Content-Type: application/json; charset=utf-8');
-            }
-            echo json_encode([
-                'status' => 'error',
-                'error' => 'Akses ditolak',
-                'code' => 403,
-                'message' => 'Akses ditolak: role Anda (' . $userRole . ') tidak memiliki hak izin untuk melakukan aksi ini.',
-                'allowed_roles' => $roles
-            ], JSON_UNESCAPED_UNICODE);
-            exit;
-        }
+        requireLogin();
     }
 }
 
@@ -146,7 +127,7 @@ if (!function_exists('requireWebLogin')) {
 
 if (!function_exists('performSecureLogout')) {
     /**
-     * Alur pembersihan sesi logout yang aman (Modul 12 Langkah 6)
+     * Alur pembersihan sesi logout yang aman
      */
     function performSecureLogout(): void
     {

@@ -84,16 +84,14 @@ try {
     // 4. Cari atau Buat Akun Pengguna di Basis Data MySQL
     $userRecord = findOrCreateGoogleUser($googleUserData);
 
-    // 5. Inisialisasi Sesi Login Aman (Cegah Session Fixation & Modul 12 State)
+    // 5. Inisialisasi Sesi Login Aman (Cegah Session Fixation)
     session_regenerate_id(true);
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     $_SESSION['user_id'] = (int)$userRecord['id'];
-    $_SESSION['role'] = $userRecord['role'] ?? 'mahasiswa';
     $_SESSION['user'] = [
         'id'            => $userRecord['id'],
         'name'          => $userRecord['name'],
         'email'         => $userRecord['email'],
-        'role'          => $userRecord['role'] ?? 'mahasiswa',
         'avatar'        => $userRecord['avatar'] ?? null,
         'auth_provider' => 'google'
     ];

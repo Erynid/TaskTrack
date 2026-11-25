@@ -1,7 +1,7 @@
 <?php
 /**
  * TaskTrack - Task Model / Data Access Layer (DAO)
- * Modul 11 - Full-Stack CRUD, Validation, Parameterized Queries & Transactions
+ * Full-Stack CRUD, Validation, Parameterized Queries & Transactions
  */
 
 require_once __DIR__ . '/../config/database.php';
@@ -223,7 +223,7 @@ class TaskModel
         $lmsUrl = trim((string)($data['lms_url'] ?? ''));
         $lmsLabel = trim((string)($data['lms_label'] ?? ''));
 
-        // Gunakan Transaksi Atomik (Requirement Modul 11)
+        // Gunakan Transaksi Atomik
         $this->db->beginTransaction();
         try {
             // Jika nama kategori diberikan tapi ID belum ada, cari atau buat kategori baru

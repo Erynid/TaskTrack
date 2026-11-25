@@ -1,7 +1,7 @@
 <?php
 /**
  * TaskTrack - User Profile Endpoint (/api/me.php)
- * Modul 12 Latihan 2: Mengembalikan data profil pengguna aktif tanpa password hash
+ * Mengembalikan data profil pengguna aktif tanpa password hash
  */
 
 require_once __DIR__ . '/../config/auth.php';
@@ -47,7 +47,6 @@ try {
             'id' => (int)$user['id'],
             'username' => $user['username'],
             'email' => $user['email'],
-            'role' => $user['role'],
             'avatar_url' => $user['avatar_url'],
             'email_verified_at' => $user['email_verified_at'],
             'created_at' => $user['created_at'],

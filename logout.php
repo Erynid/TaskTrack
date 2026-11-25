@@ -1,6 +1,6 @@
 <?php
 /**
- * TaskTrack - Secure Logout Route (Modul 12 Langkah 6)
+ * TaskTrack - Secure Logout Route
  * Mendukung penghentian sesi melalui HTTP POST dan GET dengan pembersihan cookie menyeluruh
  */
 

@@ -262,27 +262,28 @@ Jalankan perintah berikut pada terminal:
 ```
 Buka peramban pada alamat: `http://127.0.0.1:8000`
 
-### 📡 Dokumentasi Endpoint REST API (Tugas 9)
+### 📡 Dokumentasi Endpoint REST API
 
 - **Base URL:** `http://localhost/tasktrack/api`
-- **Environment Config:** Diatur via `.env`
+- **Autentikasi:** Berbasis Sesi Aman (Cookie HttpOnly) & Token CSRF
+- **Header Standar:** `Content-Type: application/json`, `X-CSRF-Token: <token>`
 
-#### 1. Get Mini Dashboard Data
-- **Endpoint:** `/dashboard`
-- **Method:** `GET`
-- **Header:** `Content-Type: application/json`
-- **Response Success (200 OK):**
-```json
-{
-  "status": "success",
-  "timestamp": "2026-10-27 17:00:00",
-  "payload": {
-    "quote": "Bekerja keraslah sekarang, bersantailah kemudian.",
-    "activeTasks": 3,
-    "upcomingExam": "Sistem Basis Data (Senin Depan)"
-  }
-}
-```
+#### 1. Tasks Resource (`/api/tasks.php`)
+- `GET /api/tasks.php` — Daftar tugas dengan filter (kategori, status, prioritas, pencarian, paginasi).
+- `GET /api/tasks.php?id={id}` — Detail tugas tunggal berdasarkan ID.
+- `POST /api/tasks.php` — Tambah tugas baru (Validasi judul, tenggat waktu, prioritas, tautan LMS).
+- `PUT /api/tasks.php?id={id}` — Pembaruan lengkap data tugas.
+- `PATCH /api/tasks.php?id={id}` — Pembaruan parsial status tugas (`todo`, `in_progress`, `done`).
+- `DELETE /api/tasks.php?id={id}` — Hapus tugas pengguna.
+
+#### 2. User Profile Resource (`/api/me.php`)
+- `GET /api/me.php` — Mengembalikan data profil pengguna aktif (tanpa data sensitif hash kata sandi).
+
+#### 3. WhatsApp Notification Resource (`/api/whatsapp.php`)
+- `GET /api/whatsapp.php?action=get_gateway_status` — Cek status koneksi bot WhatsApp (online/offline).
+- `GET /api/whatsapp.php?action=get_settings` — Ambil preferensi notifikasi pengguna.
+- `POST /api/whatsapp.php?action=save_settings` — Simpan preferensi nomor/grup WhatsApp.
+- `POST /api/whatsapp.php?action=send_test` — Kirim pesan uji coba notifikasi.
 
 ---
 

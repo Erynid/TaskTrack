@@ -59,15 +59,13 @@ $logged_user = $_SESSION['user'] ?? null;
 <body class="site-body">
     <a href="#main-content" class="skip-link">Loncat ke konten utama</a>
 
-    <!-- 1. APPLE FLOATING GLASS DOCK NAVBAR -->
+    <!-- Floating navigation bar -->
     <div class="dock-nav-wrapper">
         <header class="apple-dock-nav" role="banner">
             <div class="nav-brand-group">
                 <a href="index.php" class="dock-brand-logo" aria-label="TaskTrack Beranda">
                     <div class="dock-brand-icon" aria-hidden="true">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                        <img src="assets/images/logo-app.png" alt="TaskTrack" class="dock-brand-img" width="34" height="34">
                     </div>
                     <span class="dock-brand-title"><?= $app_name ?></span>
                 </a>
@@ -84,7 +82,13 @@ $logged_user = $_SESSION['user'] ?? null;
             </nav>
 
             <div class="dock-action-cluster">
-                <button type="button" id="btn-theme-toggle" class="dock-icon-btn" title="Ganti Tampilan (Gelap / Terang)" aria-label="Ganti Tampilan">
+                <div class="dock-theme-switcher" role="group" aria-label="Pilih Tema Tampilan">
+                    <button type="button" class="dock-theme-pill" data-set-theme="dark" title="Tema Obsidian Dark">Dark</button>
+                    <button type="button" class="dock-theme-pill" data-set-theme="light" title="Tema Clean Slate">Light</button>
+                    <button type="button" class="dock-theme-pill" data-set-theme="ronova" title="Tema Ronova Crimson">Ronova</button>
+                </div>
+
+                <button type="button" id="btn-theme-toggle" class="dock-icon-btn" title="Ganti Tampilan (Dark / Light / Ronova)" aria-label="Ganti Tampilan">
                     <svg class="icon-svg" id="theme-toggle-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="5"></circle>
                         <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -98,26 +102,43 @@ $logged_user = $_SESSION['user'] ?? null;
                     </svg>
                 </button>
 
+                <button type="button" id="btn-dock-mobile-toggle" class="dock-icon-btn dock-mobile-menu-btn" title="Menu Navigasi" aria-label="Buka Menu Navigasi" aria-expanded="false">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+
                 <?php if ($is_logged_in): ?>
-                    <a href="dashboard.php" class="btn-apple-prominent">Buka Dashboard &rarr;</a>
+                    <a href="dashboard.php" class="btn-apple-prominent">Buka Dashboard</a>
                 <?php else: ?>
                     <a href="login.php" class="btn-apple-ghost">Masuk</a>
                     <a href="login.php?tab=register" class="btn-apple-prominent">Daftar Akun</a>
                 <?php endif; ?>
             </div>
         </header>
+
+        <!-- Mobile navigation dropdown for small viewports -->
+        <nav id="dock-mobile-menu" class="dock-mobile-drawer" hidden aria-label="Navigasi Mobile">
+            <ul class="mobile-drawer-list">
+                <li><a href="#hero" class="mobile-drawer-link">Ikhtisar</a></li>
+                <li><a href="#workflow" class="mobile-drawer-link">Alur Kerja</a></li>
+                <li><a href="#features" class="mobile-drawer-link">Kemampuan</a></li>
+                <li><a href="#faq" class="mobile-drawer-link">FAQ</a></li>
+            </ul>
+        </nav>
     </div>
 
     <main id="main-content" tabindex="-1">
 
-        <!-- 2. BOLD ASYMMETRIC STUDIO HERO SECTION -->
+        <!-- Hero section -->
         <section class="hero-studio-section" id="hero" aria-labelledby="hero-title">
             <div class="site-container hero-container">
                 
-                <!-- Left Column: Bold Editorial Typography & Control Cluster -->
+                <!-- Left Column: Editorial Typography & Control Cluster -->
                 <div class="hero-editorial-col">
                     <div class="hero-kicker-pill">
-                        <span class="live-pulse-dot" aria-hidden="true"></span>
                         <span class="kicker-label">Semester Genap 2026/2027</span>
                         <span class="kicker-sep">&bull;</span>
                         <span class="kicker-sub">Sistem Manajemen Studi</span>
@@ -134,7 +155,7 @@ $logged_user = $_SESSION['user'] ?? null;
 
                     <div class="hero-action-row">
                         <a href="login.php?tab=register" class="btn-apple-hero-primary">
-                            <span>Mulai sekarang &mdash; Gratis</span>
+                            <span>Mulai sekarang, gratis</span>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <line x1="5" y1="12" x2="19" y2="12"></line>
                                 <polyline points="12 5 19 12 12 19"></polyline>
@@ -202,7 +223,7 @@ $logged_user = $_SESSION['user'] ?? null;
                                     <span class="tile-timestamp" id="hero-countdown-clock">03:42:18</span>
                                 </div>
                                 <div class="tile-content">
-                                    <div class="tile-course-tag">Pemrograman Berorientasi Objek &bull; Praktikum Modul 1</div>
+                                    <div class="tile-course-tag">Pemrograman Berorientasi Objek &bull; Proyek Mandiri</div>
                                     <h3 class="tile-task-title">Upload Revisi Laporan Praktikum &amp; Unit Test</h3>
                                     <div class="tile-footer-row">
                                         <a href="https://elearning.kampus.ac.id" target="_blank" rel="noopener" class="tile-btn-lms" aria-label="Buka E-Learning Kampus">
@@ -290,19 +311,17 @@ $logged_user = $_SESSION['user'] ?? null;
             </div>
         </section>
 
-        <!-- 3. METODOLOGI & ALUR KERJA (TIMELINE 3 LANGKAH APPLE STUDIO) -->
+        <!-- Alur kerja section -->
         <section class="section-workflow" id="workflow" aria-labelledby="workflow-title">
             <div class="site-container">
                 <div class="section-header-block">
-                    <span class="apple-eyebrow">Alur Kerja</span>
                     <h2 id="workflow-title" class="apple-section-title">Dari silabus padat hingga semester tuntas</h2>
-                    <p class="apple-section-desc">Tiga langkah terstruktur yang memangkas kebingungan saat pekan tugas dan praktikum tiba.</p>
+                    <p class="apple-section-desc">Alur pengerjaan terstruktur yang memangkas kebingungan saat pekan tugas dan praktikum tiba.</p>
                 </div>
 
                 <div class="workflow-steps-layout">
-                    <!-- Step 1 -->
+                    <!-- Step: Petakan -->
                     <div class="step-apple-card">
-                        <div class="step-badge-num" aria-hidden="true">01</div>
                         <div class="step-card-content">
                             <h3 class="step-title">Petakan Tugas &amp; Tautkan LMS</h3>
                             <p class="step-desc">Input tugas per mata kuliah beserta link pengumpulan di Google Classroom atau Moodle. Tak ada lagi mencari link tugas di riwayat chat yang tenggelam.</p>
@@ -314,9 +333,8 @@ $logged_user = $_SESSION['user'] ?? null;
                         </div>
                     </div>
 
-                    <!-- Step 2 -->
+                    <!-- Step: Pantau -->
                     <div class="step-apple-card">
-                        <div class="step-badge-num" aria-hidden="true">02</div>
                         <div class="step-card-content">
                             <h3 class="step-title">Pantau Countdown Real-Time</h3>
                             <p class="step-desc">Tenggat waktu dihitung mundur secara dinamis. Tugas kritis berpenanda khusus muncul di baris teratas agar Anda tahu persis apa yang harus dieksekusi hari ini.</p>
@@ -329,11 +347,10 @@ $logged_user = $_SESSION['user'] ?? null;
                         </div>
                     </div>
 
-                    <!-- Step 3 -->
+                    <!-- Step: Selesai -->
                     <div class="step-apple-card">
-                        <div class="step-badge-num" aria-hidden="true">03</div>
                         <div class="step-card-content">
-                            <h3 class="step-title">Perbarui Status Tanpa Gesekan</h3>
+                            <h3 class="step-title">Perbarui Status Tanpa Hambatan</h3>
                             <p class="step-desc">Perbarui status tugas dari Rencana ke Sedang Dikerjakan hingga Tuntas. Statistik ketuntasan beban belajar Anda terakumulasi secara instan.</p>
                         </div>
                         <div class="step-card-visual">
@@ -347,13 +364,12 @@ $logged_user = $_SESSION['user'] ?? null;
             </div>
         </section>
 
-        <!-- 4. APPLE BENTO GRID (HIERARKI BERAGAM DENGAN BERBAGAI BOBOT VISUAL) -->
+        <!-- Kemampuan utama section -->
         <section class="section-bento-features" id="features" aria-labelledby="features-title">
             <div class="site-container">
                 <div class="section-header-block">
-                    <span class="apple-eyebrow">Kemampuan Utama</span>
                     <h2 id="features-title" class="apple-section-title">Semua yang Anda butuhkan untuk kelancaran studi</h2>
-                    <p class="apple-section-desc">Dirancang dengan teliti mengikuti prinsip Apple Human Interface Guidelines: bersih, fokus pada esensi, dan bebas hambatan kognitif.</p>
+                    <p class="apple-section-desc">Tata letak ringkas yang memudahkan Anda membaca tenggat dan memindahkan tugas tanpa terganggu ornamen yang tidak perlu.</p>
                 </div>
 
                 <div class="apple-bento-grid">
@@ -455,12 +471,11 @@ $logged_user = $_SESSION['user'] ?? null;
             </div>
         </section>
 
-        <!-- 5. SECTION FAQ: APPLE SPLIT ACCORDION STYLE -->
+        <!-- FAQ section -->
         <section class="section-apple-faq" id="faq" aria-labelledby="faq-title">
             <div class="site-container">
                 <div class="faq-container-split">
                     <div class="faq-left-column">
-                        <span class="apple-eyebrow">Tanya Jawab</span>
                         <h2 id="faq-title" class="apple-section-title">Hal yang kerap ditanyakan mahasiswa</h2>
                         <p class="apple-section-desc">Punya pertanyaan seputar privasi data, biaya, atau integrasi TaskTrack? Temukan rangkuman jawabannya di sini.</p>
                         
@@ -475,7 +490,7 @@ $logged_user = $_SESSION['user'] ?? null;
                             <div class="contact-card-text">
                                 <strong>Ingin langsung mencoba?</strong>
                                 <p>Jelajahi seluruh fitur interaktif langsung di dashboard demo tanpa perlu login.</p>
-                                <a href="dashboard.php" class="contact-link">Buka Dashboard Demo &rarr;</a>
+                                <a href="dashboard.php" class="contact-link">Buka Dashboard Demo</a>
                             </div>
                         </div>
                     </div>
@@ -533,7 +548,7 @@ $logged_user = $_SESSION['user'] ?? null;
             </div>
         </section>
 
-        <!-- 6. SECTION CALL TO ACTION: APPLE STUDIO MINIMALIST CARD -->
+        <!-- CTA section -->
         <section class="section-studio-cta">
             <div class="site-container">
                 <div class="studio-cta-card">
@@ -560,22 +575,19 @@ $logged_user = $_SESSION['user'] ?? null;
 
     </main>
 
-    <!-- 7. SECTION FOOTER: APPLE MULTI-COLUMN MASTER FOOTER -->
+    <!-- Footer -->
     <footer class="apple-master-footer" role="contentinfo">
         <div class="site-container">
             <div class="footer-top-row">
                 <div class="footer-brand-pane">
                     <div class="footer-logo">
-                        <div class="dock-brand-icon" style="width: 24px; height: 24px;">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5">
-                                <polyline points="20 6 9 17 4 12"></polyline>
-                            </svg>
+                        <div class="dock-brand-icon" style="width: 26px; height: 26px;">
+                            <img src="assets/images/logo-app.png" alt="TaskTrack" class="dock-brand-img" width="26" height="26">
                         </div>
                         <span class="footer-brand-name"><?= $app_name ?></span>
                     </div>
                     <p class="footer-tagline">Pusat kendali alur tugas &amp; tenggat perkuliahan mahasiswa dengan standar aksesibilitas web WCAG 2.1 AA.</p>
                     <div class="footer-system-pill">
-                        <span class="pulse-green-dot" aria-hidden="true"></span>
                         <span>Semua modul berjalan normal &bull; Versi 1.0</span>
                     </div>
                 </div>
@@ -585,7 +597,7 @@ $logged_user = $_SESSION['user'] ?? null;
                         <span class="footer-col-title">Navigasi Halaman</span>
                         <ul class="footer-link-list">
                             <li><a href="#hero">Ikhtisar Utama</a></li>
-                            <li><a href="#workflow">Alur Kerja 3 Langkah</a></li>
+                            <li><a href="#workflow">Alur Kerja</a></li>
                             <li><a href="#features">Kemampuan Studio</a></li>
                             <li><a href="#faq">Pertanyaan Umum</a></li>
                         </ul>
@@ -620,27 +632,63 @@ $logged_user = $_SESSION['user'] ?? null;
         </div>
     </footer>
 
-    <!-- INTERACTIVE JAVASCRIPT LOGIC -->
     <script>
-        // 1. Theme Toggle Persistence (Dark / Light / Ronova)
+        // Theme toggle & multi-pill persistence (Dark / Light / Ronova)
         const THEMES = ['dark', 'light', 'ronova'];
         const themeBtn = document.getElementById('btn-theme-toggle');
+        const themePills = document.querySelectorAll('.dock-theme-pill');
         const html = document.documentElement;
+
+        function applyTheme(theme) {
+            const valid = THEMES.includes(theme) ? theme : 'dark';
+            html.setAttribute('data-theme', valid);
+            localStorage.setItem('tasktrack_theme', valid);
+            themePills.forEach(pill => {
+                const isActive = pill.getAttribute('data-set-theme') === valid;
+                pill.classList.toggle('active', isActive);
+                pill.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+        }
+
         let savedTheme = localStorage.getItem('tasktrack_theme') || 'dark';
-        if (!THEMES.includes(savedTheme)) savedTheme = 'dark';
-        html.setAttribute('data-theme', savedTheme);
+        applyTheme(savedTheme);
 
         if (themeBtn) {
             themeBtn.addEventListener('click', () => {
                 const current = html.getAttribute('data-theme') || 'dark';
                 const currentIndex = THEMES.indexOf(current);
                 const next = THEMES[(currentIndex + 1) % THEMES.length];
-                html.setAttribute('data-theme', next);
-                localStorage.setItem('tasktrack_theme', next);
+                applyTheme(next);
             });
         }
 
-        // 2. Real-time Ticking Countdown in Hero Tile
+        themePills.forEach(pill => {
+            pill.addEventListener('click', () => {
+                const target = pill.getAttribute('data-set-theme');
+                if (target) applyTheme(target);
+            });
+        });
+
+        // Mobile dock navigation drawer toggle
+        const dockMobileBtn = document.getElementById('btn-dock-mobile-toggle');
+        const dockMobileMenu = document.getElementById('dock-mobile-menu');
+        if (dockMobileBtn && dockMobileMenu) {
+            dockMobileBtn.addEventListener('click', () => {
+                const isHidden = dockMobileMenu.hidden;
+                dockMobileMenu.hidden = !isHidden;
+                dockMobileBtn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+            });
+
+            // Close mobile menu when link is clicked
+            dockMobileMenu.querySelectorAll('a').forEach(link => {
+                link.addEventListener('click', () => {
+                    dockMobileMenu.hidden = true;
+                    dockMobileBtn.setAttribute('aria-expanded', 'false');
+                });
+            });
+        }
+
+        // Real-time ticking countdown in hero tile
         (function initCountdown() {
             let totalSeconds = 3 * 3600 + 42 * 60 + 18; // 03:42:18
             const clockEl = document.getElementById('hero-countdown-clock');
@@ -657,7 +705,7 @@ $logged_user = $_SESSION['user'] ?? null;
             }, 1000);
         })();
 
-        // 3. Command Tab Switcher Demo Interaction
+        // Command tab switcher demo interaction
         const tabs = document.querySelectorAll('.cmd-pill');
         tabs.forEach(tab => {
             tab.addEventListener('click', () => {
@@ -670,7 +718,7 @@ $logged_user = $_SESSION['user'] ?? null;
             });
         });
 
-        // 4. Global Keyboard Shortcut: Alt + D -> Dashboard
+        // Global keyboard shortcut: Alt + D -> Dashboard
         window.addEventListener('keydown', (e) => {
             if (e.altKey && (e.key === 'd' || e.key === 'D')) {
                 window.location.href = 'dashboard.php';

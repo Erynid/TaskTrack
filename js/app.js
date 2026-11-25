@@ -55,6 +55,49 @@ const defaultTasks = [];
 // State & Storage
 const API_TASKS_URL = 'api/tasks.php';
 
+function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? (meta.getAttribute('content') || '') : '';
+}
+
+async function triggerAutoReminders() {
+    // 1. Cek & Kirim Pengingat Otomatis via Telegram
+    try {
+        const resTg = await fetch('api/telegram.php?action=check_due_reminders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': getCsrfToken()
+            }
+        });
+        const dataTg = await resTg.json();
+        if (dataTg.status === 'success' && dataTg.sent_count > 0) {
+            console.log(`[TaskTrack Auto-Telegram] ${dataTg.sent_count} pengingat tugas otomatis dikirim ke Telegram.`);
+        }
+    } catch (e) {
+        // Background fail-safe
+    }
+
+    // 2. Cek & Kirim Pengingat Otomatis via WhatsApp (Khusus Akun Pemilik)
+    try {
+        const resWa = await fetch('api/whatsapp.php?action=check_due_reminders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': getCsrfToken()
+            }
+        });
+        const dataWa = await resWa.json();
+        if (dataWa.status === 'success' && dataWa.sent_count > 0) {
+            console.log(`[TaskTrack Auto-WA] ${dataWa.sent_count} pengingat tugas otomatis dikirim ke WhatsApp.`);
+        }
+    } catch (e) {
+        // Background fail-safe
+    }
+}
+
 let tasks = loadTasks();
 let filterState = {
     course: 'all',
@@ -637,7 +680,8 @@ async function updateTaskStatus(taskId, newStatus) {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
-                'Accept': 'application/json'
+                'Accept': 'application/json',
+                'X-CSRF-Token': getCsrfToken()
             },
             body: JSON.stringify({ status: apiStatus })
         });
@@ -732,7 +776,7 @@ function renderBoard() {
         card.setAttribute('tabindex', '0');
 
         if (timeInfo.isOverdue && task.status !== 'done') {
-            card.style.borderLeft = '3px solid #f97316';
+            card.style.borderLeft = '3px solid var(--status-urgent, #f43f5e)';
         }
 
         let priorityBadgeClass = 'priority-med';
@@ -1247,7 +1291,10 @@ async function deleteTask(id) {
     try {
         const response = await fetch(`${API_TASKS_URL}?id=${encodeURIComponent(id)}`, {
             method: 'DELETE',
-            headers: { 'Accept': 'application/json' }
+            headers: { 
+                'Accept': 'application/json',
+                'X-CSRF-Token': getCsrfToken()
+            }
         });
 
         const resData = await response.json().catch(() => ({}));
@@ -1383,10 +1430,6 @@ function switchView(targetViewId) {
 
     if (targetViewId === 'view-dashboard') {
         updateDashboard();
-        const miniContainer = document.getElementById('mini-dashboard-container');
-        if (miniContainer && !miniDashboardState.isLoaded && !miniDashboardState.isLoading) {
-            fetchMiniDashboardData();
-        }
     }
     if (targetViewId === 'view-calendar') renderCalendar();
 }
@@ -1426,390 +1469,6 @@ function updateDashboard() {
             }).join('');
         }
     }
-}
-
-// Academic Mini Dashboard (Fetch API)
-
-const miniDashboardState = {
-    data: null,
-    isLoaded: false,
-    isLoading: false,
-    error: null,
-    activeTab: 'cards', // 'cards' | 'table'
-    searchQuery: '',
-    categoryFilter: 'all',
-    statusFilter: 'all'
-};
-
-async function fetchMiniDashboardData() {
-    setMiniDashboardLoading(true);
-    miniDashboardState.error = null;
-
-    try {
-        const endpointUrl = 'http://localhost/tasktrack/api/index.php/dashboard';
-        const response = await fetch(endpointUrl, {
-            headers: {
-                'Accept': 'application/json'
-            },
-            cache: 'no-store'
-        });
-
-        if (!response.ok) {
-            throw new Error(`Gagal memuat endpoint '${endpointUrl}'. Status HTTP: ${response.status} (${response.statusText || 'Respon Gagal'})`);
-        }
-
-        const jsonData = await response.json();
-
-        if (!jsonData || !jsonData.payload || !Array.isArray(jsonData.payload.tasks)) {
-            throw new Error('Format data JSON tidak valid: properti payload.tasks tidak ditemukan atau bukan array.');
-        }
-
-        const rawTasks = jsonData.payload.tasks;
-
-        tasks = rawTasks.map(t => {
-            let normalizedStatus = (t.status || 'todo').toLowerCase();
-            if (normalizedStatus === 'in_progress') normalizedStatus = 'inprogress';
-
-            return {
-                id: String(t.id),
-                title: t.title || 'Tanpa Judul',
-                course: t.course || t.category_name || 'Umum',
-                deadline: t.deadline || (t.due_date ? String(t.due_date).replace(' ', 'T').slice(0, 16) : ''),
-                status: normalizedStatus,
-                priority: (t.priority || 'medium').toLowerCase(),
-                lms_url: t.lms_url || '',
-                lms_label: t.lms_label || (t.lms_url ? 'LMS' : ''),
-                instructions: t.instructions || t.description || ''
-            };
-        });
-
-        localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
-        updateFilterOptions();
-        renderBoard();
-        renderListView();
-        updateDashboard();
-        renderCalendar();
-
-        miniDashboardState.data = jsonData;
-        miniDashboardState.isLoaded = true;
-        setMiniDashboardLoading(false);
-        if (typeof renderMiniDashboard === 'function') {
-            renderMiniDashboard();
-        }
-        announce('Data tugas dari API berhasil dimuat');
-    } catch (error) {
-        console.error('Error saat memuat data tugas dari API:', error);
-        setMiniDashboardError(error.message || 'Terjadi kesalahan tidak terduga saat memuat data tugas.');
-        announce('Gagal memuat data tugas dari API');
-    }
-}
-
-function setMiniDashboardLoading(isLoading) {
-    miniDashboardState.isLoading = isLoading;
-    const loadingEl = document.getElementById('mini-dashboard-loading');
-    const errorEl = document.getElementById('mini-dashboard-error');
-    const contentEl = document.getElementById('mini-dashboard-content');
-    const toolbarEl = document.getElementById('mini-dashboard-toolbar');
-    const studentBarEl = document.getElementById('mini-dashboard-student-bar');
-
-    if (isLoading) {
-        if (loadingEl) loadingEl.style.display = 'flex';
-        if (errorEl) errorEl.style.display = 'none';
-        if (contentEl) contentEl.style.display = 'none';
-        if (toolbarEl) toolbarEl.style.display = 'none';
-        if (studentBarEl) studentBarEl.style.display = 'none';
-    } else {
-        if (loadingEl) loadingEl.style.display = 'none';
-    }
-}
-
-function setMiniDashboardError(errorMessage) {
-    miniDashboardState.isLoading = false;
-    miniDashboardState.error = errorMessage;
-
-    const loadingEl = document.getElementById('mini-dashboard-loading');
-    const errorEl = document.getElementById('mini-dashboard-error');
-    const errorMsgEl = document.getElementById('mini-dashboard-error-message');
-    const contentEl = document.getElementById('mini-dashboard-content');
-    const toolbarEl = document.getElementById('mini-dashboard-toolbar');
-    const studentBarEl = document.getElementById('mini-dashboard-student-bar');
-
-    if (loadingEl) loadingEl.style.display = 'none';
-    if (contentEl) contentEl.style.display = 'none';
-    if (toolbarEl) toolbarEl.style.display = 'none';
-    if (studentBarEl) studentBarEl.style.display = 'none';
-
-    if (errorEl) {
-        errorEl.style.display = 'flex';
-        if (errorMsgEl) {
-            errorMsgEl.textContent = errorMessage;
-        }
-    }
-}
-
-function renderMiniDashboard() {
-    if (!miniDashboardState.data) return;
-
-    const data = miniDashboardState.data;
-    const studentBarEl = document.getElementById('mini-dashboard-student-bar');
-    const toolbarEl = document.getElementById('mini-dashboard-toolbar');
-    const contentEl = document.getElementById('mini-dashboard-content');
-    const cardsContainer = document.getElementById('mini-dashboard-cards-container');
-    const tableContainer = document.getElementById('mini-dashboard-table-container');
-    const tableBody = document.getElementById('mini-dashboard-table-body');
-    const emptyEl = document.getElementById('mini-dashboard-empty');
-    const countIndicator = document.getElementById('mini-dash-count-indicator');
-
-    if (studentBarEl && data.student && data.summary) {
-        studentBarEl.style.display = 'grid';
-        studentBarEl.innerHTML = `
-            <div class="student-meta-item">
-                <span class="student-meta-label">Mahasiswa</span>
-                <span class="student-meta-value">${safeStr(data.student.name)}</span>
-            </div>
-            <div class="student-meta-item">
-                <span class="student-meta-label">Program &amp; Semester</span>
-                <span class="student-meta-value">${safeStr(data.student.semester)}</span>
-            </div>
-            <div class="student-meta-item">
-                <span class="student-meta-label">Beban Akademik</span>
-                <span class="student-meta-value student-meta-highlight">${safeStr(data.student.total_sks)} SKS (${data.summary.total_courses} Mata Kuliah)</span>
-            </div>
-            <div class="student-meta-item">
-                <span class="student-meta-label">Penyelesaian Tugas</span>
-                <span class="student-meta-value student-meta-highlight">${data.summary.completed_assignments} / ${data.summary.total_assignments} Selesai (${data.summary.overall_completion_rate}%)</span>
-            </div>
-            <div class="student-meta-item">
-                <span class="student-meta-label">Tenggat Kritis</span>
-                <span class="student-meta-value" style="color: #f87171;">${data.summary.critical_deadlines} Tugas Mendekati Batas</span>
-            </div>
-        `;
-    }
-
-    if (toolbarEl) toolbarEl.style.display = 'flex';
-    if (contentEl) contentEl.style.display = 'block';
-
-    const rawCourses = data.courses || [];
-    const query = miniDashboardState.searchQuery.toLowerCase().trim();
-    const cat = miniDashboardState.categoryFilter;
-    const stat = miniDashboardState.statusFilter;
-
-    const filtered = rawCourses.filter(c => {
-        const matchesQuery = !query ||
-            (c.name && c.name.toLowerCase().includes(query)) ||
-            (c.code && c.code.toLowerCase().includes(query)) ||
-            (c.lecturer && c.lecturer.toLowerCase().includes(query)) ||
-            (c.room && c.room.toLowerCase().includes(query));
-
-        const matchesCategory = (cat === 'all') || (c.category === cat);
-
-        const matchesStatus = (stat === 'all') || (c.status === stat);
-
-        return matchesQuery && matchesCategory && matchesStatus;
-    });
-
-    if (countIndicator) {
-        countIndicator.textContent = `Menampilkan ${filtered.length} dari ${rawCourses.length} mata kuliah`;
-    }
-
-    if (filtered.length === 0) {
-        if (cardsContainer) cardsContainer.style.display = 'none';
-        if (tableContainer) tableContainer.style.display = 'none';
-        if (emptyEl) emptyEl.style.display = 'flex';
-        return;
-    }
-
-    if (emptyEl) emptyEl.style.display = 'none';
-
-    if (miniDashboardState.activeTab === 'cards') {
-        if (cardsContainer) {
-            cardsContainer.style.display = 'grid';
-            cardsContainer.innerHTML = filtered.map(c => {
-                const catClass = c.category === 'Praktikum' ? 'cat-praktikum' : (c.category === 'Teori' ? 'cat-teori' : 'cat-proyek');
-                const statClass = c.status === 'Aktif' ? 'status-aktif' : (c.status === 'Tuntas' ? 'status-tuntas' : 'status-perhatian');
-
-                return `
-                    <article class="mini-course-card" id="card-${safeStr(c.id)}">
-                        <div class="mini-card-header">
-                            <div class="mini-card-code-wrap">
-                                <span class="mini-course-code">${safeStr(c.code)}</span>
-                                <span class="mini-course-category-badge ${catClass}">${safeStr(c.category)}</span>
-                            </div>
-                            <span class="mini-status-pill ${statClass}">${safeStr(c.status)}</span>
-                        </div>
-
-                        <h3 class="mini-course-title">${safeStr(c.name)}</h3>
-
-                        <div class="mini-course-meta">
-                            <div class="mini-meta-row">
-                                <svg class="icon-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="12" cy="7" r="4"></circle>
-                                </svg>
-                                <span>${safeStr(c.lecturer)}</span>
-                            </div>
-                            <div class="mini-meta-row">
-                                <svg class="icon-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                                </svg>
-                                <span>${safeStr(c.sks)} SKS | ${safeStr(c.schedule)} (${safeStr(c.room)})</span>
-                            </div>
-                        </div>
-
-                        <div class="mini-course-progress-wrap">
-                            <div class="mini-progress-header">
-                                <span>Progres Tugas Kuliah</span>
-                                <span><strong>${c.tasks_completed}/${c.tasks_total}</strong> (${c.progress_percent}%)</span>
-                            </div>
-                            <div class="mini-progress-track">
-                                <div class="mini-progress-fill" style="width: ${c.progress_percent}%;"></div>
-                            </div>
-                        </div>
-
-                        <div class="mini-next-task-alert">
-                            <span class="mini-task-label">Tugas Terdekat</span>
-                            <span class="mini-task-name" title="${safeStr(c.next_task_title)}">${safeStr(c.next_task_title)}</span>
-                            <span class="mini-task-deadline">Tenggat: ${formatDateTimeSimple(c.next_deadline)}</span>
-                        </div>
-                    </article>
-                `;
-            }).join('');
-        }
-        if (tableContainer) tableContainer.style.display = 'none';
-    } else {
-        if (tableContainer) {
-            tableContainer.style.display = 'block';
-            if (tableBody) {
-                tableBody.innerHTML = filtered.map(c => {
-                    const catClass = c.category === 'Praktikum' ? 'cat-praktikum' : (c.category === 'Teori' ? 'cat-teori' : 'cat-proyek');
-                    const statClass = c.status === 'Aktif' ? 'status-aktif' : (c.status === 'Tuntas' ? 'status-tuntas' : 'status-perhatian');
-
-                    return `
-                        <tr>
-                            <td>
-                                <strong style="color: var(--text-main); display: block;">${safeStr(c.name)}</strong>
-                                <span style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">${safeStr(c.code)}</span>
-                            </td>
-                            <td><span class="mini-course-category-badge ${catClass}">${safeStr(c.category)}</span></td>
-                            <td>${safeStr(c.sks)} SKS</td>
-                            <td style="color: var(--text-muted);">${safeStr(c.lecturer)}</td>
-                            <td>
-                                <div style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 120px;">
-                                    <span style="font-size: 0.725rem; font-weight: 600;">${c.tasks_completed}/${c.tasks_total} (${c.progress_percent}%)</span>
-                                    <div class="mini-progress-track" style="height: 5px;">
-                                        <div class="mini-progress-fill" style="width: ${c.progress_percent}%;"></div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div style="display: flex; flex-direction: column;">
-                                    <span style="font-weight: 600; color: var(--text-main); font-size: 0.78rem;">${safeStr(c.next_task_title)}</span>
-                                    <span style="font-size: 0.72rem; color: #fca5a5;">${formatDateTimeSimple(c.next_deadline)}</span>
-                                </div>
-                            </td>
-                            <td><span class="mini-status-pill ${statClass}">${safeStr(c.status)}</span></td>
-                        </tr>
-                    `;
-                }).join('');
-            }
-        }
-        if (cardsContainer) cardsContainer.style.display = 'none';
-    }
-}
-
-function formatDateTimeSimple(isoString) {
-    if (!isoString) return 'Tidak ada';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        const options = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
-        return d.toLocaleDateString('id-ID', options);
-    } catch {
-        return isoString;
-    }
-}
-
-function initMiniDashboard() {
-    const miniContainer = document.getElementById('mini-dashboard-container');
-    if (!miniContainer) return;
-
-    const refreshBtn = document.getElementById('btn-refresh-mini-dashboard');
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', fetchMiniDashboardData);
-    }
-
-    const retryBtn = document.getElementById('btn-mini-dashboard-retry');
-    if (retryBtn) {
-        retryBtn.addEventListener('click', fetchMiniDashboardData);
-    }
-
-    const tabCards = document.getElementById('tab-mini-cards');
-    const tabTable = document.getElementById('tab-mini-table');
-
-    function setMiniDashboardTab(tabMode) {
-        miniDashboardState.activeTab = tabMode;
-        const isCards = tabMode === 'cards';
-
-        tabCards.classList.toggle('active', isCards);
-        tabCards.setAttribute('aria-selected', String(isCards));
-        tabTable.classList.toggle('active', !isCards);
-        tabTable.setAttribute('aria-selected', String(!isCards));
-
-        renderMiniDashboard();
-    }
-
-    if (tabCards && tabTable) {
-        tabCards.addEventListener('click', () => setMiniDashboardTab('cards'));
-        tabTable.addEventListener('click', () => setMiniDashboardTab('table'));
-    }
-
-    const searchInput = document.getElementById('mini-dash-search');
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            miniDashboardState.searchQuery = e.target.value;
-            renderMiniDashboard();
-        });
-    }
-
-    const filterCat = document.getElementById('mini-dash-filter-category');
-    if (filterCat) {
-        filterCat.addEventListener('change', (e) => {
-            miniDashboardState.categoryFilter = e.target.value;
-            renderMiniDashboard();
-        });
-    }
-
-    const filterStat = document.getElementById('mini-dash-filter-status');
-    if (filterStat) {
-        filterStat.addEventListener('change', (e) => {
-            miniDashboardState.statusFilter = e.target.value;
-            renderMiniDashboard();
-        });
-    }
-
-    const resetFilterBtn = document.getElementById('btn-mini-reset-filter');
-    if (resetFilterBtn) {
-        resetFilterBtn.addEventListener('click', () => {
-            resetMiniDashboardFilters(searchInput, filterCat, filterStat);
-        });
-    }
-
-    fetchMiniDashboardData();
-}
-
-function resetMiniDashboardFilters(searchInput, filterCat, filterStat) {
-    miniDashboardState.searchQuery = '';
-    miniDashboardState.categoryFilter = 'all';
-    miniDashboardState.statusFilter = 'all';
-
-    if (searchInput) searchInput.value = '';
-    if (filterCat) filterCat.value = 'all';
-    if (filterStat) filterStat.value = 'all';
-
-    renderMiniDashboard();
 }
 
 let currentCalendarDate = new Date();
@@ -2004,8 +1663,11 @@ function initApp() {
     // Fetch dynamic tasks dari RESTful API backend
     fetchTasksFromAPI();
 
-    fetchMiniDashboardData();
     initRonovaChibi();
+
+    // Trigger pemeriksaan pengingat WhatsApp otomatis untuk tugas mendekati tenggat (< 24 jam)
+    setTimeout(triggerAutoReminders, 2000);
+    setInterval(triggerAutoReminders, 15 * 60 * 1000);
 
     const themeToggleBtn = document.getElementById('btn-theme-toggle');
     if (themeToggleBtn) {
@@ -2177,7 +1839,8 @@ function initApp() {
                     method: method,
                     headers: {
                         'Content-Type': 'application/json',
-                        'Accept': 'application/json'
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
                     },
                     body: JSON.stringify(apiPayload)
                 });
@@ -2210,6 +1873,7 @@ function initApp() {
 
                     // 3. Re-sync dari backend di background
                     fetchTasksFromAPI();
+                    setTimeout(triggerAutoReminders, 800);
 
                 } else if (response.status === 400 && resJson.error?.fields) {
                     Object.entries(resJson.error.fields).forEach(([fKey, msg]) => {
@@ -2334,6 +1998,72 @@ function initApp() {
         });
     }
 
+    const sendTgFromDetailBtn = document.getElementById('btn-send-tg-from-detail');
+    if (sendTgFromDetailBtn) {
+        sendTgFromDetailBtn.addEventListener('click', async () => {
+            const id = activeDetailTaskId;
+            if (!id) return;
+            const originalHtml = sendTgFromDetailBtn.innerHTML;
+            sendTgFromDetailBtn.innerHTML = '<span>Mengirim...</span>';
+            sendTgFromDetailBtn.disabled = true;
+            try {
+                const res = await fetch('api/telegram.php?action=send_reminder', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json', 
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({ task_id: id })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message || 'Pengingat Telegram berhasil dikirim!', 'success');
+                } else {
+                    showToast(data.message || 'Gagal mengirim Telegram.', 'warning');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi Telegram API.', 'danger');
+            } finally {
+                sendTgFromDetailBtn.innerHTML = originalHtml;
+                sendTgFromDetailBtn.disabled = false;
+            }
+        });
+    }
+
+    const sendWaFromDetailBtn = document.getElementById('btn-send-wa-from-detail');
+    if (sendWaFromDetailBtn) {
+        sendWaFromDetailBtn.addEventListener('click', async () => {
+            const id = activeDetailTaskId;
+            if (!id) return;
+            const originalHtml = sendWaFromDetailBtn.innerHTML;
+            sendWaFromDetailBtn.innerHTML = '<span>Mengirim...</span>';
+            sendWaFromDetailBtn.disabled = true;
+            try {
+                const res = await fetch('api/whatsapp.php?action=send_reminder', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json', 
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({ task_id: id })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message || 'Pengingat WhatsApp berhasil dikirim!', 'success');
+                } else {
+                    showToast(data.message || 'Gagal mengirim WhatsApp.', 'warning');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi OpenWA Gateway.', 'danger');
+            } finally {
+                sendWaFromDetailBtn.innerHTML = originalHtml;
+                sendWaFromDetailBtn.disabled = false;
+            }
+        });
+    }
+
     if (quickSummaryBtn) quickSummaryBtn.addEventListener('click', openSummaryModal);
     if (closeSummaryBtn) closeSummaryBtn.addEventListener('click', closeSummaryModal);
     if (closeSummaryBottomBtn) closeSummaryBottomBtn.addEventListener('click', closeSummaryModal);
@@ -2374,10 +2104,14 @@ function initApp() {
     const profileUserName = document.getElementById('profile-user-name');
     const notifBadge = document.getElementById('notif-badge');
 
+    let gatewayPollTimer = null;
+
     function openSettingsModal() {
         if (settingsModal) {
             if (typeof settingsModal.showModal === 'function') settingsModal.showModal();
             else settingsModal.setAttribute('open', '');
+            loadTelegramSettings();
+            loadWhatsAppSettings();
         }
     }
 
@@ -2385,12 +2119,596 @@ function initApp() {
         if (settingsModal) {
             if (typeof settingsModal.close === 'function') settingsModal.close();
             else settingsModal.removeAttribute('open');
+            stopGatewayPolling();
         }
     }
 
-    if (openSettingsBtn) openSettingsBtn.addEventListener('click', openSettingsModal);
-    if (openProfileBtn) openProfileBtn.addEventListener('click', openSettingsModal);
+    const waGatewayCard = document.getElementById('wa-gateway-status-card');
+    const waStatusIndicator = document.getElementById('wa-status-indicator');
+    const waStatusLabel = document.getElementById('wa-status-label');
+    const btnWaReconnect = document.getElementById('btn-wa-reconnect');
+    const waQrContainer = document.getElementById('wa-qr-container');
+    const waQrImg = document.getElementById('wa-qr-img');
+
+    const btnTargetPersonal = document.getElementById('btn-target-personal');
+    const btnTargetGroup = document.getElementById('btn-target-group');
+    const waPersonalPanel = document.getElementById('wa-personal-panel');
+    const waGroupPanel = document.getElementById('wa-group-panel');
+    const selectWaGroup = document.getElementById('select-wa-group');
+    const btnRefreshGroups = document.getElementById('btn-refresh-groups');
+
+    const waPhoneInput = document.getElementById('wa-phone-number');
+    const waCheckEnable = document.getElementById('check-enable-wa');
+    const waSaveBtn = document.getElementById('btn-save-wa');
+    const waTestBtn = document.getElementById('btn-test-wa');
+    const waStatusAlert = document.getElementById('wa-status-alert');
+
+    let currentWaTarget = 'personal';
+    let cachedWaGroups = [];
+    let lastGatewayConnection = '';
+
+    async function checkGatewayStatus() {
+        try {
+            const res = await fetch('api/whatsapp.php?action=get_gateway_status');
+            const json = await res.json();
+            const data = json.data || {};
+
+            if (waStatusIndicator && waStatusLabel) {
+                waStatusIndicator.className = 'wa-status-dot';
+
+                if (data.connection === 'CONNECTED') {
+                    waStatusIndicator.classList.add('wa-dot-connected');
+                    const userNum = data.user ? `+${data.user}` : 'Aktif';
+                    waStatusLabel.innerHTML = `WhatsApp Terhubung: <strong>${escapeHtml(userNum)}</strong>`;
+                    if (waQrContainer) waQrContainer.style.display = 'none';
+                    if (btnWaReconnect) {
+                        btnWaReconnect.style.display = 'inline-block';
+                        btnWaReconnect.textContent = 'Putus Tautan';
+                    }
+
+                    // Jika baru saja bertransisi dari scan QR ke connected, muat grup otomatis
+                    if (lastGatewayConnection && lastGatewayConnection !== 'CONNECTED') {
+                        loadWhatsAppGroups();
+                        showToast('WhatsApp berhasil terhubung!', 'success');
+                    }
+                } else if (data.connection === 'SCAN_QR') {
+                    waStatusIndicator.classList.add('wa-dot-scan');
+                    waStatusLabel.innerHTML = '<strong>Menunggu Scan QR Code</strong>';
+                    if (btnWaReconnect) btnWaReconnect.style.display = 'none';
+
+                    if (data.qr_data_url && waQrImg && waQrContainer) {
+                        waQrImg.src = data.qr_data_url;
+                        waQrContainer.style.display = 'block';
+                    }
+                } else if (data.connection === 'INITIALIZING') {
+                    waStatusIndicator.classList.add('wa-dot-scan');
+                    waStatusLabel.textContent = 'Memulai gateway WhatsApp...';
+                    if (waQrContainer) waQrContainer.style.display = 'none';
+                    if (btnWaReconnect) btnWaReconnect.style.display = 'none';
+                } else {
+                    waStatusIndicator.classList.add('wa-dot-offline');
+                    waStatusLabel.innerHTML = '<span style="color:#f87171;">Gateway Offline (Port 2785)</span>';
+                    if (waQrContainer) waQrContainer.style.display = 'none';
+                    if (btnWaReconnect) {
+                        btnWaReconnect.style.display = 'inline-block';
+                        btnWaReconnect.textContent = 'Cek Ulang';
+                    }
+                }
+
+                lastGatewayConnection = data.connection || '';
+            }
+        } catch (err) {
+            if (waStatusIndicator && waStatusLabel) {
+                waStatusIndicator.className = 'wa-status-dot wa-dot-offline';
+                waStatusLabel.innerHTML = '<span style="color:#f87171;">Gateway Offline</span>';
+            }
+        }
+    }
+
+    function startGatewayPolling() {
+        stopGatewayPolling();
+        checkGatewayStatus();
+        gatewayPollTimer = setInterval(checkGatewayStatus, 3500);
+    }
+
+    function stopGatewayPolling() {
+        if (gatewayPollTimer) {
+            clearInterval(gatewayPollTimer);
+            gatewayPollTimer = null;
+        }
+    }
+
+    if (btnWaReconnect) {
+        btnWaReconnect.addEventListener('click', async () => {
+            if (btnWaReconnect.textContent.includes('Cek')) {
+                btnWaReconnect.textContent = 'Memeriksa...';
+                await checkGatewayStatus();
+                return;
+            }
+
+            if (!confirm('Apakah Anda yakin ingin memutus tautan WhatsApp ini untuk menghubungkan nomor baru?')) {
+                return;
+            }
+
+            btnWaReconnect.textContent = 'Memutus...';
+            btnWaReconnect.disabled = true;
+            try {
+                const res = await fetch('api/whatsapp.php?action=disconnect_gateway', {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-Token': getCsrfToken() }
+                });
+                const data = await res.json();
+                showToast(data.message || 'Tautan WhatsApp telah diputus.', 'info');
+                setTimeout(checkGatewayStatus, 1500);
+            } catch (e) {
+                showToast('Gagal memutus tautan WhatsApp.', 'danger');
+            } finally {
+                btnWaReconnect.disabled = false;
+            }
+        });
+    }
+
+    function setWaTarget(target) {
+        currentWaTarget = target;
+        if (target === 'group') {
+            if (btnTargetPersonal) {
+                btnTargetPersonal.classList.remove('active');
+                btnTargetPersonal.setAttribute('aria-selected', 'false');
+            }
+            if (btnTargetGroup) {
+                btnTargetGroup.classList.add('active');
+                btnTargetGroup.setAttribute('aria-selected', 'true');
+            }
+            if (waPersonalPanel) waPersonalPanel.style.display = 'none';
+            if (waGroupPanel) waGroupPanel.style.display = 'block';
+
+            if (cachedWaGroups.length === 0) {
+                loadWhatsAppGroups();
+            }
+        } else {
+            if (btnTargetPersonal) {
+                btnTargetPersonal.classList.add('active');
+                btnTargetPersonal.setAttribute('aria-selected', 'true');
+            }
+            if (btnTargetGroup) {
+                btnTargetGroup.classList.remove('active');
+                btnTargetGroup.setAttribute('aria-selected', 'false');
+            }
+            if (waPersonalPanel) waPersonalPanel.style.display = 'block';
+            if (waGroupPanel) waGroupPanel.style.display = 'none';
+        }
+    }
+
+    if (btnTargetPersonal) {
+        btnTargetPersonal.addEventListener('click', () => setWaTarget('personal'));
+    }
+    if (btnTargetGroup) {
+        btnTargetGroup.addEventListener('click', () => setWaTarget('group'));
+    }
+    if (btnRefreshGroups) {
+        btnRefreshGroups.addEventListener('click', () => {
+            const currentSelected = selectWaGroup ? selectWaGroup.value : '';
+            loadWhatsAppGroups(currentSelected);
+        });
+    }
+
+    async function loadWhatsAppGroups(selectedGroupId = '') {
+        if (!selectWaGroup) return;
+        selectWaGroup.disabled = true;
+        selectWaGroup.innerHTML = '<option value="">-- Sedang memuat grup WhatsApp... --</option>';
+        try {
+            const res = await fetch('api/whatsapp.php?action=get_groups');
+            const data = await res.json();
+            if (data.status === 'success' && Array.isArray(data.data)) {
+                cachedWaGroups = data.data;
+                if (cachedWaGroups.length === 0) {
+                    selectWaGroup.innerHTML = '<option value="">(Tidak ada grup WhatsApp yang ditemukan)</option>';
+                } else {
+                    let optionsHtml = '<option value="">-- Pilih Grup WhatsApp --</option>';
+                    cachedWaGroups.forEach(g => {
+                        const isSel = (g.id === selectedGroupId) ? 'selected' : '';
+                        const memberText = g.participants_count ? ` (${g.participants_count} anggota)` : '';
+                        optionsHtml += `<option value="${escapeHtml(g.id)}" ${isSel}>${escapeHtml(g.name)}${memberText}</option>`;
+                    });
+                    selectWaGroup.innerHTML = optionsHtml;
+                }
+            } else {
+                selectWaGroup.innerHTML = '<option value="">-- Gagal memuat grup (Pastikan WhatsApp terhubung) --</option>';
+            }
+        } catch (e) {
+            selectWaGroup.innerHTML = '<option value="">-- Error koneksi gateway WhatsApp --</option>';
+        } finally {
+            selectWaGroup.disabled = false;
+        }
+    }
+
+    function showWaAlert(message, type = 'success', extraHtml = '') {
+        if (!waStatusAlert) return;
+        waStatusAlert.style.display = 'block';
+        if (type === 'success') {
+            waStatusAlert.style.background = 'rgba(16, 185, 129, 0.15)';
+            waStatusAlert.style.border = '1px solid rgba(16, 185, 129, 0.35)';
+            waStatusAlert.style.color = '#34d399';
+            waStatusAlert.innerHTML = `<div><strong>✓ Berhasil:</strong> ${escapeHtml(message)}</div>${extraHtml}`;
+        } else if (type === 'warning') {
+            waStatusAlert.style.background = 'rgba(245, 158, 11, 0.15)';
+            waStatusAlert.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+            waStatusAlert.style.color = '#fbbf24';
+            waStatusAlert.innerHTML = `<div><strong>⚠️ Perhatian:</strong> ${escapeHtml(message)}</div>${extraHtml}`;
+        } else {
+            waStatusAlert.style.background = 'rgba(239, 68, 68, 0.15)';
+            waStatusAlert.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+            waStatusAlert.style.color = '#f87171';
+            waStatusAlert.innerHTML = `<div><strong>✕ Gagal:</strong> ${escapeHtml(message)}</div>${extraHtml}`;
+        }
+    }
+
+    // =========================================================================
+    // Multi-Channel Notification Switcher (Telegram vs WhatsApp)
+    // =========================================================================
+    const tabChannelTelegram = document.getElementById('tab-channel-telegram');
+    const tabChannelWhatsapp = document.getElementById('tab-channel-whatsapp');
+    const panelChannelTelegram = document.getElementById('panel-channel-telegram');
+    const panelChannelWhatsapp = document.getElementById('panel-channel-whatsapp');
+
+    function switchNotifChannel(channel) {
+        if (channel === 'telegram') {
+            if (tabChannelTelegram) {
+                tabChannelTelegram.classList.add('active');
+                tabChannelTelegram.setAttribute('aria-selected', 'true');
+            }
+            if (tabChannelWhatsapp) {
+                tabChannelWhatsapp.classList.remove('active');
+                tabChannelWhatsapp.setAttribute('aria-selected', 'false');
+            }
+            if (panelChannelTelegram) panelChannelTelegram.style.display = 'flex';
+            if (panelChannelWhatsapp) panelChannelWhatsapp.style.display = 'none';
+        } else {
+            if (tabChannelWhatsapp) {
+                tabChannelWhatsapp.classList.add('active');
+                tabChannelWhatsapp.setAttribute('aria-selected', 'true');
+            }
+            if (tabChannelTelegram) {
+                tabChannelTelegram.classList.remove('active');
+                tabChannelTelegram.setAttribute('aria-selected', 'false');
+            }
+            if (panelChannelWhatsapp) panelChannelWhatsapp.style.display = 'flex';
+            if (panelChannelTelegram) panelChannelTelegram.style.display = 'none';
+        }
+    }
+
+    if (tabChannelTelegram) {
+        tabChannelTelegram.addEventListener('click', () => switchNotifChannel('telegram'));
+    }
+    if (tabChannelWhatsapp) {
+        tabChannelWhatsapp.addEventListener('click', () => switchNotifChannel('whatsapp'));
+    }
+
+    // =========================================================================
+    // Telegram Notification Handler (Publik / Seluruh Pengguna)
+    // =========================================================================
+    const tgChatIdInput = document.getElementById('tg-chat-id');
+    const tgCheckEnable = document.getElementById('check-enable-tg');
+    const tgSaveBtn = document.getElementById('btn-save-tg');
+    const tgTestBtn = document.getElementById('btn-test-tg');
+    const tgStatusAlert = document.getElementById('tg-status-alert');
+    const tgBotNameLabel = document.getElementById('tg-bot-name-label');
+
+    function showTgAlert(message, type = 'info', extraHtml = '') {
+        if (!tgStatusAlert) return;
+        tgStatusAlert.style.display = 'block';
+        if (type === 'success') {
+            tgStatusAlert.style.background = 'rgba(56, 189, 248, 0.12)';
+            tgStatusAlert.style.border = '1px solid rgba(56, 189, 248, 0.35)';
+            tgStatusAlert.style.color = '#38bdf8';
+            tgStatusAlert.innerHTML = `<div><strong>✓ Berhasil:</strong> ${escapeHtml(message)}</div>${extraHtml}`;
+        } else if (type === 'warning') {
+            tgStatusAlert.style.background = 'rgba(245, 158, 11, 0.12)';
+            tgStatusAlert.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+            tgStatusAlert.style.color = '#fbbf24';
+            tgStatusAlert.innerHTML = `<div><strong>⚠ Perhatian:</strong> ${escapeHtml(message)}</div>${extraHtml}`;
+        } else {
+            tgStatusAlert.style.background = 'rgba(239, 68, 68, 0.12)';
+            tgStatusAlert.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+            tgStatusAlert.style.color = '#f87171';
+            tgStatusAlert.innerHTML = `<div><strong>✕ Gagal:</strong> ${escapeHtml(message)}</div>${extraHtml}`;
+        }
+    }
+
+    async function loadTelegramSettings() {
+        try {
+            const res = await fetch('api/telegram.php?action=get_settings');
+            const json = await res.json();
+            if (json.status === 'success' && json.data) {
+                const d = json.data;
+                if (tgChatIdInput) tgChatIdInput.value = d.telegram_chat_id || '';
+                if (tgCheckEnable) tgCheckEnable.checked = !!d.telegram_notification_enabled;
+
+                if (d.bot_info && d.bot_info.bot_username && tgBotNameLabel) {
+                    tgBotNameLabel.textContent = `@${d.bot_info.bot_username}`;
+                }
+
+                if (d.telegram_chat_id && tgStatusAlert) {
+                    showTgAlert(`Chat ID aktif: ${d.telegram_chat_id}`, 'success');
+                }
+            }
+        } catch (e) {
+            console.warn('Gagal memuat preferensi Telegram', e);
+        }
+    }
+
+    if (tgSaveBtn) {
+        tgSaveBtn.addEventListener('click', async () => {
+            const chatId = tgChatIdInput ? tgChatIdInput.value.trim() : '';
+            const enabled = tgCheckEnable ? tgCheckEnable.checked : true;
+
+            const originalHtml = tgSaveBtn.innerHTML;
+            tgSaveBtn.disabled = true;
+            tgSaveBtn.innerHTML = '<span>Menyimpan...</span>';
+
+            try {
+                const res = await fetch('api/telegram.php?action=save_settings', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        telegram_chat_id: chatId,
+                        telegram_enabled: enabled ? 1 : 0
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast('Pengaturan Telegram berhasil disimpan!', 'success');
+                    showTgAlert(data.message || 'Pengaturan berhasil disimpan!', 'success');
+                } else {
+                    showToast(data.message || 'Gagal menyimpan pengaturan Telegram.', 'warning');
+                    showTgAlert(data.message || 'Gagal menyimpan pengaturan.', 'warning');
+                }
+            } catch (err) {
+                showToast('Terjadi kesalahan jaringan.', 'danger');
+                showTgAlert('Gagal menyimpan pengaturan Telegram (kesalahan koneksi).', 'danger');
+            } finally {
+                tgSaveBtn.disabled = false;
+                tgSaveBtn.innerHTML = originalHtml;
+            }
+        });
+    }
+
+    if (tgTestBtn) {
+        tgTestBtn.addEventListener('click', async () => {
+            const chatId = tgChatIdInput ? tgChatIdInput.value.trim() : '';
+            if (!chatId) {
+                showTgAlert('Silakan masukkan Chat ID Telegram Anda terlebih dahulu.', 'warning');
+                if (tgChatIdInput) tgChatIdInput.focus();
+                return;
+            }
+
+            const originalHtml = tgTestBtn.innerHTML;
+            tgTestBtn.disabled = true;
+            tgTestBtn.innerHTML = '<span>Mengirim...</span>';
+
+            try {
+                const res = await fetch('api/telegram.php?action=send_test', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({ telegram_chat_id: chatId })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast('Pesan uji coba terkirim ke Telegram!', 'success');
+                    showTgAlert('Pesan uji coba berhasil terkirim ke Telegram Anda! Silakan periksa aplikasi Telegram Anda.', 'success');
+                } else {
+                    showToast(data.message || 'Gagal mengirim pesan uji coba.', 'warning');
+                    showTgAlert(data.message || 'Gagal mengirim pesan uji coba.', 'warning');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi Telegram API.', 'danger');
+                showTgAlert('Gagal menghubungi Telegram Bot API.', 'danger');
+            } finally {
+                tgTestBtn.disabled = false;
+                tgTestBtn.innerHTML = originalHtml;
+            }
+        });
+    }
+
+    async function loadWhatsAppSettings() {
+        try {
+            const res = await fetch('api/whatsapp.php?action=get_settings');
+            const data = await res.json();
+            if (data.status === 'success' && data.data) {
+                const d = data.data;
+                if (d.restricted) {
+                    stopGatewayPolling();
+                    return;
+                }
+                startGatewayPolling();
+                if (waPhoneInput) waPhoneInput.value = d.phone_number || '';
+                if (waCheckEnable) waCheckEnable.checked = !!d.wa_notification_enabled;
+
+                const targetType = d.wa_target_type || 'personal';
+                setWaTarget(targetType);
+
+                if (targetType === 'group' && d.wa_group_id) {
+                    await loadWhatsAppGroups(d.wa_group_id);
+                    if (waStatusAlert) {
+                        showWaAlert(`Tujuan aktif: Grup "${d.wa_group_name || d.wa_group_id}"`, 'success');
+                    }
+                } else if (d.phone_number && waStatusAlert) {
+                    showWaAlert(`Tujuan aktif: Chat Pribadi (${d.phone_number})`, 'success');
+                }
+            }
+        } catch (e) {
+            console.warn('Gagal memuat preferensi WhatsApp', e);
+        }
+    }
+
+    // Panggil saat awal render agar data siap
+    loadTelegramSettings();
+    loadWhatsAppSettings();
+
+    if (openSettingsBtn) {
+        openSettingsBtn.addEventListener('click', () => {
+            openSettingsModal();
+        });
+    }
+    if (openProfileBtn) {
+        openProfileBtn.addEventListener('click', () => {
+            openSettingsModal();
+        });
+    }
     if (closeSettingsBtn) closeSettingsBtn.addEventListener('click', closeSettingsModal);
+
+    if (waSaveBtn) {
+        waSaveBtn.addEventListener('click', async () => {
+            const targetType = currentWaTarget;
+            const phone = waPhoneInput ? waPhoneInput.value.trim() : '';
+            const enabled = waCheckEnable ? waCheckEnable.checked : false;
+            let groupId = '';
+            let groupName = '';
+
+            if (targetType === 'group' && selectWaGroup) {
+                groupId = selectWaGroup.value;
+                const selectedOpt = selectWaGroup.options[selectWaGroup.selectedIndex];
+                if (selectedOpt && selectedOpt.value) {
+                    groupName = selectedOpt.text.replace(/\s\(\d+\sanggota\)$/, '').trim();
+                }
+                if (!groupId) {
+                    showWaAlert('Silakan pilih salah satu Grup WhatsApp dari daftar terlebih dahulu.', 'warning');
+                    return;
+                }
+            }
+
+            waSaveBtn.disabled = true;
+            const originalSaveHtml = waSaveBtn.innerHTML;
+            waSaveBtn.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="spin-anim" aria-hidden="true">
+                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+                </svg>
+                <span>Menyimpan...</span>
+            `;
+            try {
+                const res = await fetch('api/whatsapp.php?action=save_settings', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json', 
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        target_type: targetType,
+                        wa_target_type: targetType,
+                        phone: phone,
+                        phone_number: phone,
+                        group_id: groupId,
+                        wa_group_id: groupId,
+                        group_name: groupName,
+                        wa_group_name: groupName,
+                        wa_enabled: enabled,
+                        wa_notification_enabled: enabled
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    const desc = (targetType === 'group') ? `Grup "${groupName}"` : `Nomor WhatsApp ${phone}`;
+                    showWaAlert(data.message || `Pengaturan notifikasi ${desc} berhasil disimpan!`, 'success');
+                    showToast('Pengaturan WhatsApp berhasil disimpan!', 'success');
+                    waSaveBtn.innerHTML = `
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>Tersimpan!</span>
+                    `;
+                    setTimeout(() => {
+                        waSaveBtn.disabled = false;
+                        waSaveBtn.innerHTML = originalSaveHtml;
+                    }, 2200);
+                } else {
+                    showWaAlert(data.message || 'Gagal menyimpan pengaturan WhatsApp.', 'danger');
+                    showToast(data.message || 'Gagal menyimpan pengaturan WhatsApp.', 'warning');
+                    waSaveBtn.disabled = false;
+                    waSaveBtn.innerHTML = originalSaveHtml;
+                }
+            } catch (err) {
+                showWaAlert('Terjadi kesalahan jaringan saat menyimpan pengaturan.', 'danger');
+                showToast('Gagal menyimpan pengaturan WhatsApp.', 'danger');
+                waSaveBtn.disabled = false;
+                waSaveBtn.innerHTML = originalSaveHtml;
+            }
+        });
+    }
+
+    if (waTestBtn) {
+        waTestBtn.addEventListener('click', async () => {
+            const targetType = currentWaTarget;
+            const phone = waPhoneInput ? waPhoneInput.value.trim() : '';
+            let groupId = '';
+            let groupName = '';
+
+            if (targetType === 'group' && selectWaGroup) {
+                groupId = selectWaGroup.value;
+                const selectedOpt = selectWaGroup.options[selectWaGroup.selectedIndex];
+                if (selectedOpt && selectedOpt.value) {
+                    groupName = selectedOpt.text.replace(/\s\(\d+\sanggota\)$/, '').trim();
+                }
+                if (!groupId) {
+                    showWaAlert('Silakan pilih salah satu Grup WhatsApp sebelum mengirim uji coba.', 'warning');
+                    return;
+                }
+            }
+
+            waTestBtn.disabled = true;
+            const originalHtml = waTestBtn.innerHTML;
+            waTestBtn.innerHTML = '<span>Mengirim Uji Coba...</span>';
+            try {
+                const res = await fetch('api/whatsapp.php?action=send_test', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json', 
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({ 
+                        target_type: targetType,
+                        phone: phone, 
+                        phone_number: phone,
+                        group_id: groupId,
+                        group_name: groupName
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    const destDesc = (targetType === 'group') ? `ke grup "${groupName}"!` : 'ke WhatsApp Anda!';
+                    showWaAlert(data.message || `Pesan uji coba berhasil dikirim ${destDesc}`, 'success');
+                    showToast('Pesan uji coba terkirim ke WhatsApp!', 'success');
+                } else {
+                    const extra = '<div style="margin-top:6px; font-size: 0.78rem; opacity: 0.9;"><strong>Catatan Gateway:</strong> Pastikan gateway WhatsApp aktif (<code>http://localhost:2785</code>) dan bot sudah menjadi anggota grup.</div>';
+                    showWaAlert(data.message || 'Gagal mengirim pesan uji coba.', 'warning', extra);
+                    showToast(data.message || 'Gagal mengirim pesan uji coba.', 'warning');
+                }
+            } catch (err) {
+                const extra = '<div style="margin-top:6px; font-size: 0.78rem; opacity: 0.9;">Gateway WhatsApp di port 2785 tidak merespons. Jalankan gateway terlebih dahulu.</div>';
+                showWaAlert('Gagal menghubungi WhatsApp Gateway.', 'danger', extra);
+                showToast('Gagal menghubungi WhatsApp Gateway.', 'danger');
+            } finally {
+                waTestBtn.disabled = false;
+                waTestBtn.innerHTML = originalHtml;
+            }
+        });
+    }
 
     if (googleSsoBtn) {
         googleSsoBtn.addEventListener('click', () => {
@@ -2424,10 +2742,6 @@ function initApp() {
 
     if (window.Notification && Notification.permission === 'granted') {
         if (notifBadge) notifBadge.classList.add('active');
-    }
-
-    if (document.getElementById('mini-dashboard-container')) {
-        initMiniDashboard();
     }
 
     // Inisialisasi Manajemen Portal Perkuliahan Kustom (Default Kosong)

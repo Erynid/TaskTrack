@@ -1,7 +1,7 @@
 <?php
 /**
  * TaskTrack - RESTful CRUD API Endpoint for Resource: Tasks
- * Modul 11 - Full-Stack CRUD, Validation, Status Codes, & Error Handling
+ * Full-Stack CRUD, Validation, Status Codes, & Error Handling
  * 
  * Mendukung:
  * - GET    /api/tasks.php           (Read Collection: Search, Filter, Pagination, Sort)
@@ -39,7 +39,7 @@ if (in_array(rtrim($origin, '/'), $allowedOrigins, true)) {
     header('Access-Control-Allow-Credentials: true');
 }
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token');
 
 // Tangani Preflight Request
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
@@ -49,8 +49,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 
 require_once __DIR__ . '/../models/TaskModel.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/security.php';
 
-// Helper Response Format Standar Modul 11
+// Helper Response Format Standar
 function apiResponseSuccess(array $data, int $code = 200, string $message = '', ?array $pagination = null): void
 {
     http_response_code($code);
@@ -91,7 +92,6 @@ function apiResponseError(int $code, string $message, array $fieldErrors = []): 
 try {
     // Autentikasi Pengguna (Fail-Closed: 401 Unauthorized jika tidak ada sesi login valid)
     $userId = getCurrentUserId();
-    $userRole = getCurrentUserRole();
     if (!$userId) {
         apiResponseError(401, 'Autentikasi diperlukan. Sesi Anda tidak valid atau telah kedaluwarsa. Silakan login terlebih dahulu.');
     }
@@ -108,15 +108,6 @@ try {
         }
     }
 
-    // Otorisasi Role-Based Access Control (RBAC) - Modul 12 Langkah 5:
-    // Operasi state-changing (Create, Update, Delete) hanya diizinkan untuk role 'admin' dan 'mahasiswa'.
-    // Role 'viewer' hanya memiliki izin baca (GET) dan ditolak dengan 403 Forbidden.
-    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
-        if (!in_array($userRole, ['admin', 'mahasiswa'], true)) {
-            apiResponseError(403, 'Akses ditolak: Akun dengan role "' . $userRole . '" hanya memiliki izin baca (read-only) dan tidak diizinkan membuat, mengubah, atau menghapus tugas.');
-        }
-    }
-
     // Ambil payload body (JSON atau form-data)
     $rawInput = file_get_contents('php://input');
     $inputData = [];
@@ -128,6 +119,13 @@ try {
     }
     if (empty($inputData) && !empty($_POST)) {
         $inputData = $_POST;
+    }
+
+    // OWASP A01:2025 CSRF Protection: Verifikasi CSRF Token untuk seluruh mutasi state (POST, PUT, PATCH, DELETE)
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        if (!verifyCsrfToken()) {
+            apiResponseError(403, 'Validasi CSRF Token gagal. Sesi Anda tidak valid atau telah kedaluwarsa. Silakan muat ulang halaman.');
+        }
     }
 
     // =========================================================================
@@ -193,6 +191,18 @@ try {
             $errors['priority'] = 'Prioritas tidak valid. Pilihan: low, medium, high.';
         }
 
+        // OWASP A05:2025 / A01:2025: Validasi Skema URL Server-Side (Cegah javascript:, data:, SSRF)
+        $rawUrl = trim((string)($inputData['lms_url'] ?? ''));
+        $safeLmsUrl = '';
+        if ($rawUrl !== '') {
+            $validUrl = validateSafeUrl($rawUrl);
+            if ($validUrl === null) {
+                $errors['lms_url'] = 'URL tugas/LMS tidak valid. Gunakan format URL http:// atau https:// yang aman.';
+            } else {
+                $safeLmsUrl = $validUrl;
+            }
+        }
+
         if (!empty($errors)) {
             apiResponseError(400, 'Validasi formulir tugas gagal. Periksa kolom yang diisi.', $errors);
         }
@@ -205,7 +215,7 @@ try {
             'status' => $status,
             'priority' => $priority,
             'due_date' => $dueDate ?: date('Y-m-d', strtotime('+3 days')),
-            'lms_url' => trim((string)($inputData['lms_url'] ?? '')),
+            'lms_url' => $safeLmsUrl,
             'lms_label' => trim((string)($inputData['lms_label'] ?? ''))
         ]);
 
@@ -276,6 +286,22 @@ try {
             }
         }
 
+        // OWASP A05:2025 / A01:2025: Validasi Skema URL Server-Side saat Update
+        $validatedLmsUrl = null;
+        if (array_key_exists('lms_url', $inputData)) {
+            $rawUpdateUrl = trim((string)$inputData['lms_url']);
+            if ($rawUpdateUrl !== '') {
+                $validUrl = validateSafeUrl($rawUpdateUrl);
+                if ($validUrl === null) {
+                    $errors['lms_url'] = 'URL tugas/LMS tidak valid. Gunakan format URL http:// atau https:// yang aman.';
+                } else {
+                    $validatedLmsUrl = $validUrl;
+                }
+            } else {
+                $validatedLmsUrl = '';
+            }
+        }
+
         if (!empty($errors)) {
             apiResponseError(400, 'Validasi pembaruan tugas gagal.', $errors);
         }
@@ -290,7 +316,7 @@ try {
             'due_date' => $inputData['due_date'] ?? null
         ];
         if (array_key_exists('lms_url', $inputData)) {
-            $updatePayload['lms_url'] = $inputData['lms_url'];
+            $updatePayload['lms_url'] = $validatedLmsUrl;
         }
         if (array_key_exists('lms_label', $inputData)) {
             $updatePayload['lms_label'] = $inputData['lms_label'];

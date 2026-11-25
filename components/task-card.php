@@ -66,8 +66,8 @@ function renderTaskCard(array $task): void {
         $priorityLabel = 'Low';
     }
 ?>
-<article class="task-card" id="<?php echo $id; ?>" draggable="true" role="listitem" aria-labelledby="title-<?php echo $id; ?>" tabindex="0" <?php if ($isOverdue && $status !== 'done') echo 'style="border-left: 3px solid #f97316;"'; ?>>
-    <h3 class="task-card-title" id="title-<?php echo $id; ?>"><?php echo $title; ?></h3>
+<article class="task-card" id="<?php echo $id; ?>" draggable="true" role="listitem" aria-labelledby="title-<?php echo $id; ?>" tabindex="0" <?php if ($isOverdue && $status !== 'done') echo 'style="border-left: 3px solid var(--status-urgent, #f43f5e);"'; ?>>
+    <h3 class="task-card-title" id="title-<?php echo $id; ?>" style="cursor: pointer;" title="Klik untuk rincian tugas"><?php echo $title; ?></h3>
     
     <div class="task-card-meta">
         <span class="meta-item">

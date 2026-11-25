@@ -16,9 +16,10 @@ if (session_status() === PHP_SESSION_NONE) {
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Pragma: no-cache");
 header("Expires: 0");
-header("X-Frame-Options: SAMEORIGIN");
-header("X-Content-Type-Options: nosniff");
-header("Referrer-Policy: strict-origin-when-cross-origin");
+
+require_once __DIR__ . '/config/security.php';
+applyAppSecurityHeaders();
+generateCsrfToken();
 
 // Route Guard: Wajib login untuk mengakses dashboard (Fail-Closed)
 if (!isset($_SESSION['user'])) {
@@ -31,15 +32,13 @@ $user_id = (int) ($logged_user['id'] ?? ($_SESSION['user_id'] ?? 0));
 $user_name = htmlspecialchars($logged_user['name'] ?? 'Mahasiswa');
 $user_email = htmlspecialchars($logged_user['email'] ?? '');
 $user_avatar = $logged_user['avatar'] ?? ($logged_user['avatar_url'] ?? null);
-$user_role = htmlspecialchars($_SESSION['role'] ?? ($logged_user['role'] ?? 'mahasiswa'));
-
-// Ambil avatar, ID, atau role dari database jika belum lengkap di sesi
-if (empty($user_avatar) || $user_id <= 0 || empty($user_role)) {
+// Ambil avatar atau ID dari database jika belum lengkap di sesi
+if (empty($user_avatar) || $user_id <= 0) {
     try {
         require_once __DIR__ . '/config/database.php';
         $db = Database::getInstance();
         $raw_email = trim($logged_user['email'] ?? '');
-        $st = $db->prepare('SELECT id, avatar_url, username, role FROM users WHERE (email != "" AND email = :email) OR id = :id LIMIT 1');
+        $st = $db->prepare('SELECT id, avatar_url, username FROM users WHERE (email != "" AND email = :email) OR id = :id LIMIT 1');
         $st->execute([
             'email' => $raw_email,
             'id' => $user_id
@@ -54,11 +53,6 @@ if (empty($user_avatar) || $user_id <= 0 || empty($user_role)) {
             if (empty($user_avatar) && !empty($row['avatar_url'])) {
                 $user_avatar = $row['avatar_url'];
                 $_SESSION['user']['avatar'] = $user_avatar;
-            }
-            if (!empty($row['role'])) {
-                $user_role = $row['role'];
-                $_SESSION['role'] = $user_role;
-                $_SESSION['user']['role'] = $user_role;
             }
         }
     } catch (Throwable $e) {
@@ -76,7 +70,12 @@ $app_name = "TaskTrack";
 $current_year = date("Y");
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/openwa.php';
+require_once __DIR__ . '/config/telegram.php';
 require_once __DIR__ . '/models/TaskModel.php';
+
+$is_wa_allowed = isWhatsAppAllowedForUser($user_id);
+$telegram_config = getTelegramConfig();
 
 $user_tasks = [];
 $counts = ['todo' => 0, 'inprogress' => 0, 'done' => 0, 'overdue' => 0];
@@ -129,6 +128,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
     <title>TaskTrack</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="apple-touch-icon" href="favicon.svg">
@@ -163,18 +163,13 @@ try {
     <!-- APPLE WORKSPACE SHELL -->
     <div class="apple-studio-shell">
 
-        <!-- ====================================================================
-             A. LEFT UNIFIED APPLE SIDEBAR (COMMAND NAVIGATION RAIL)
-             ==================================================================== -->
+        <!-- Sidebar navigation rail -->
         <aside class="studio-sidebar" id="studio-sidebar" role="navigation" aria-label="Navigasi Ruang Kerja Studio">
             <!-- Sidebar Header & Brand -->
             <div class="sidebar-header">
                 <a href="dashboard.php" class="sidebar-brand-link" aria-label="TaskTrack Beranda Studio">
                     <div class="dock-brand-icon" aria-hidden="true">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                        <img src="assets/images/logo-app.png" alt="TaskTrack" class="dock-brand-img" width="34" height="34">
                     </div>
                     <div class="sidebar-brand-meta">
                         <span class="sidebar-brand-name"><?= $app_name ?></span>
@@ -271,7 +266,7 @@ try {
 
             <!-- Sidebar Bottom: User Profile & Offline Status -->
             <div class="sidebar-footer">
-                <div class="sidebar-user-tile" id="btn-open-profile" role="button" tabindex="0"
+                <button type="button" class="sidebar-user-tile" id="btn-open-profile"
                     title="Buka Pengaturan Akun: <?= $user_name ?>">
                     <div class="sidebar-avatar"><?php if (!empty($user_avatar)): ?><img
                                 src="<?= htmlspecialchars($user_avatar) ?>" alt="<?= $user_name ?>"
@@ -279,13 +274,10 @@ try {
                                 style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; z-index: 1;"><?php endif; ?><span><?= $initials ?></span>
                     </div>
                     <div class="sidebar-user-info">
-                        <div style="display: flex; align-items: center; gap: 0.35rem;">
-                            <strong class="sidebar-user-name"><?= $user_name ?></strong>
-                            <span style="font-size: 0.625rem; font-weight: 700; text-transform: uppercase; padding: 1px 5px; border-radius: 4px; background: <?= $user_role === 'admin' ? 'rgba(239, 68, 68, 0.18)' : ($user_role === 'viewer' ? 'rgba(148, 163, 184, 0.18)' : 'rgba(56, 189, 248, 0.18)') ?>; color: <?= $user_role === 'admin' ? '#f87171' : ($user_role === 'viewer' ? '#94a3b8' : '#38bdf8') ?>; border: 1px solid <?= $user_role === 'admin' ? 'rgba(239, 68, 68, 0.35)' : ($user_role === 'viewer' ? 'rgba(148, 163, 184, 0.35)' : 'rgba(56, 189, 248, 0.35)') ?>;"><?= ucfirst($user_role) ?></span>
-                        </div>
+                        <strong class="sidebar-user-name"><?= $user_name ?></strong>
                         <span style="font-size: 0.75rem; color: var(--text-muted);"><?= $user_email ?></span>
                     </div>
-                </div>
+                </button>
 
                 <div class="sidebar-bottom-controls">
                     <span id="footer-notif-status" class="system-status-chip">
@@ -303,9 +295,7 @@ try {
             </div>
         </aside>
 
-        <!-- ====================================================================
-             B. MAIN WORKSPACE CANVAS (TOPBAR & FLUID CONTENT AREA)
-             ==================================================================== -->
+        <!-- Main workspace canvas -->
         <div class="studio-main-wrapper">
 
             <!-- Top Unified Command Bar (Frosted Glass Header) -->
@@ -395,16 +385,12 @@ try {
             <!-- Main Studio Content Viewport -->
             <main id="main-content" class="studio-viewport" tabindex="-1">
 
-                <!-- ================================================================
-                     VIEW 1: DASHBOARD (REDESIGNED TOTAL: HERO HUD + BENTO METRICS + URGENT)
-                     ================================================================ -->
+                <!-- Dashboard view -->
                 <section id="view-dashboard" class="app-view-section active-view" aria-labelledby="heading-dashboard">
 
-                    <!-- 1. Academic Hero HUD Banner (Reordered to top) -->
                     <div class="academic-hero-hud">
                         <div class="hud-editorial">
                             <div class="hud-semester-badge">
-                                <span class="live-pulse-dot" aria-hidden="true"></span>
                                 <span>Semester Genap 2026/2027</span>
                                 <span class="badge-sep">&bull;</span>
                                 <span class="badge-sub">Status: Aktif</span>
@@ -523,9 +509,7 @@ try {
                     </div>
                 </section>
 
-                <!-- ================================================================
-                     VIEW 2: TASKS KANBAN (REDESIGNED TOTAL: COMMAND TOOLBAR + APPLE BOARD)
-                     ================================================================ -->
+                <!-- Tasks Kanban view -->
                 <section id="view-tasks" class="app-view-section" aria-labelledby="page-title">
 
                     <!-- Sub-header & Filter Toolbar (Redesigned) -->
@@ -615,15 +599,15 @@ try {
                             <!-- Column 1: Planned -->
                             <div class="kanban-column" aria-labelledby="col-planned" data-status="todo">
 
-                                <!-- Ronova Chibi Border Peeker (Nyempil di luar grid samping angka 3) -->
-                                <div class="ronova-chibi-peeker" id="ronova-chibi-peeker" role="button" tabindex="0"
+                                <!-- Ronova Chibi Border Peeker -->
+                                <button type="button" class="ronova-chibi-peeker" id="ronova-chibi-peeker"
                                     aria-label="Ronova Chibi" title="Klik Ronova Chibi!">
                                     <div class="ronova-chibi-bubble" id="ronova-chibi-bubble">
                                         <span>Semangat nugasnya! ✦</span>
                                     </div>
                                     <img src="assets/images/ronova-chibi-peeker.png?v=<?= time() ?>"
-                                        alt="Ronova Chibi Peeker" class="ronova-chibi-img" loading="eager">
-                                </div>
+                                        alt="Ronova Chibi Peeker" class="ronova-chibi-img" width="68" height="68" loading="eager">
+                                </button>
 
                                 <div class="kanban-column-header">
                                     <div class="col-header-left">
@@ -713,7 +697,7 @@ try {
                             <div class="ronova-corner-inner">
                                 <div class="ronova-face-frame">
                                     <img src="assets/images/ronova-face.jpg?v=<?= time() ?>"
-                                        alt="Ronova (Genshin Impact)" class="ronova-face-img" loading="lazy">
+                                        alt="Ronova (Genshin Impact)" class="ronova-face-img" width="140" height="130" loading="lazy">
                                     <div class="ronova-face-vignette"></div>
                                     <div class="ronova-face-shimmer"></div>
                                 </div>
@@ -744,9 +728,7 @@ try {
                     </div>
                 </section>
 
-                <!-- ================================================================
-                     VIEW 3: CALENDAR (REDESIGNED TOTAL: APPLE MONTH CALENDAR CARD)
-                     ================================================================ -->
+                <!-- Calendar view -->
                 <section id="view-calendar" class="app-view-section" aria-labelledby="heading-calendar">
                     <div class="calendar-studio-card">
                         <div class="calendar-header-toolbar">
@@ -782,9 +764,7 @@ try {
         </div>
     </div>
 
-    <!-- ====================================================================
-         MODAL 1: FORM TAMBAH & EDIT TUGAS (APPLE SHEET / DIALOG)
-         ==================================================================== -->
+    <!-- Modal 1: Form tugas -->
     <dialog id="task-modal" class="app-dialog task-dialog" aria-labelledby="form-title" aria-modal="true">
         <div class="dialog-content task-dialog-content">
             <div class="dialog-header">
@@ -998,9 +978,7 @@ try {
         </div>
     </dialog>
 
-    <!-- ====================================================================
-         MODAL 2: RINCIAN TUGAS (APPLE SHEET)
-         ==================================================================== -->
+    <!-- Modal 2: Rincian tugas -->
     <dialog id="task-detail-modal" class="app-dialog task-dialog" aria-labelledby="detail-task-title" aria-modal="true">
         <div class="dialog-content task-dialog-content">
             <div class="dialog-header">
@@ -1076,6 +1054,27 @@ try {
                     </svg>
                     <span>Edit Tugas</span>
                 </button>
+                <button type="button" id="btn-send-tg-from-detail" class="btn-apple-control"
+                    style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); display: inline-flex; align-items: center; gap: 0.35rem;"
+                    title="Kirim pengingat tugas ini ke Telegram">
+                    <svg class="icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    <span>Kirim Telegram</span>
+                </button>
+                <?php if ($is_wa_allowed): ?>
+                <button type="button" id="btn-send-wa-from-detail" class="btn-apple-control"
+                    style="color: #22c55e; border-color: rgba(34, 197, 94, 0.35); display: inline-flex; align-items: center; gap: 0.35rem;"
+                    title="Kirim pengingat tugas ini ke WhatsApp HP via OpenWA">
+                    <svg class="icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                    </svg>
+                    <span>Kirim WA</span>
+                </button>
+                <?php endif; ?>
                 <button type="button" id="btn-delete-from-detail" class="btn-apple-control"
                     style="color: #f87171; border-color: rgba(248, 113, 113, 0.35);">
                     <svg class="icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1092,9 +1091,7 @@ try {
         </div>
     </dialog>
 
-    <!-- ====================================================================
-         MODAL 3: RINGKASAN & ANALITIK BEBAN STUDI
-         ==================================================================== -->
+    <!-- Modal 3: Ringkasan beban studi -->
     <dialog id="summary-modal" class="app-dialog" aria-labelledby="summary-dialog-title" aria-modal="true">
         <div class="dialog-content">
             <div class="dialog-header">
@@ -1142,11 +1139,9 @@ try {
         </div>
     </dialog>
 
-    <!-- ====================================================================
-         MODAL 4: PENGATURAN & PROFIL PENGGUNA
-         ==================================================================== -->
-    <dialog id="settings-modal" class="app-dialog" aria-labelledby="settings-dialog-title" aria-modal="true">
-        <div class="dialog-content">
+    <!-- Modal 4: Profil & pengaturan -->
+    <dialog id="settings-modal" class="app-dialog settings-modal" aria-labelledby="settings-dialog-title" aria-modal="true">
+        <div class="dialog-content settings-dialog-content">
             <div class="dialog-header">
                 <h2 id="settings-dialog-title" class="dialog-title">Profil &amp; Preferensi Studio</h2>
                 <button type="button" id="btn-close-settings" class="btn-close-dialog" aria-label="Tutup dialog">
@@ -1159,16 +1154,13 @@ try {
             </div>
 
             <div class="profile-header-card">
-                <div class="sidebar-avatar" style="width: 48px; height: 48px; font-size: 1.15rem;">
+                <div class="sidebar-avatar" style="width: 44px; height: 44px; font-size: 1.1rem;">
                     <?php if (!empty($user_avatar)): ?><img src="<?= htmlspecialchars($user_avatar) ?>"
                             alt="<?= $user_name ?>" referrerpolicy="no-referrer" loading="eager" onerror="this.remove();"
                             style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; z-index: 1;"><?php endif; ?><span><?= $initials ?></span>
                 </div>
                 <div>
-                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 2px;">
-                        <strong class="profile-user-name" id="profile-user-name"><?= $user_name ?></strong>
-                        <span class="role-badge" style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; letter-spacing: 0.04em; background: <?= $user_role === 'admin' ? 'rgba(239, 68, 68, 0.18)' : ($user_role === 'viewer' ? 'rgba(148, 163, 184, 0.18)' : 'rgba(56, 189, 248, 0.18)') ?>; color: <?= $user_role === 'admin' ? '#f87171' : ($user_role === 'viewer' ? '#94a3b8' : '#38bdf8') ?>; border: 1px solid <?= $user_role === 'admin' ? 'rgba(239, 68, 68, 0.35)' : ($user_role === 'viewer' ? 'rgba(148, 163, 184, 0.35)' : 'rgba(56, 189, 248, 0.35)') ?>;"><?= ucfirst($user_role) ?></span>
-                    </div>
+                    <strong class="profile-user-name" id="profile-user-name" style="display: block; margin-bottom: 2px; font-size: 0.95rem;"><?= $user_name ?></strong>
                     <span style="font-size: 0.8125rem; color: var(--text-muted); display: block;"
                         id="profile-user-email"><?= $user_email ?></span>
                 </div>
@@ -1178,11 +1170,9 @@ try {
                 <span>preferensi tampilan</span>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 0.85rem; margin-bottom: 1.25rem;">
+            <div class="settings-options-grid">
                 <div>
-                    <label for="select-theme"
-                        style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Tema
-                        Tampilan:</label>
+                    <label for="select-theme">Tema Tampilan:</label>
                     <select id="select-theme" class="select-apple" style="width: 100%;">
                         <option value="dark">Dark Appearance (Default)</option>
                         <option value="light">Light Appearance</option>
@@ -1191,9 +1181,7 @@ try {
                 </div>
 
                 <div>
-                    <label for="select-density"
-                        style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Kerapatan
-                        Kartu (Density):</label>
+                    <label for="select-density">Kerapatan Kartu (Density):</label>
                     <select id="select-density" class="select-apple" style="width: 100%;">
                         <option value="comfortable">Lega (Comfortable)</option>
                         <option value="compact">Padat (Compact)</option>
@@ -1205,24 +1193,278 @@ try {
                 <span>preferensi notifikasi</span>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.5rem;">
-                <label
-                    style="display: flex; align-items: center; gap: 0.6rem; font-size: 0.84375rem; color: var(--text-main); cursor: pointer;">
+            <div class="settings-notif-group">
+                <label>
                     <input type="checkbox" id="check-enable-sound" checked style="accent-color: var(--accent-primary);">
                     Bunyikan suara saat ada tugas &lt; 24 jam
                 </label>
-                <label
-                    style="display: flex; align-items: center; gap: 0.6rem; font-size: 0.84375rem; color: var(--text-main); cursor: pointer;">
+                <label>
                     <input type="checkbox" id="check-auto-archive" style="accent-color: var(--accent-primary);">
                     Arsipkan otomatis tugas yang sudah selesai
                 </label>
             </div>
 
-            <div
-                style="padding-top: 1rem; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
-                <a href="index.php"
-                    style="color: var(--text-muted); font-size: 0.8125rem; text-decoration: none;">&larr; Landing
-                    Page</a>
+            <div class="auth-divider">
+                <span>Pusat Notifikasi &amp; Pengingat Tugas</span>
+            </div>
+
+            <!-- Segmented Switcher Channel Notifikasi (Telegram vs WhatsApp) -->
+            <div class="notif-channel-tabs" role="tablist">
+                <button type="button" id="tab-channel-telegram" class="notif-channel-btn active" role="tab" aria-selected="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    <span>Telegram</span>
+                    <span class="channel-badge-recommended">Publik</span>
+                </button>
+                <button type="button" id="tab-channel-whatsapp" class="notif-channel-btn" role="tab" aria-selected="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                    </svg>
+                    <span>WhatsApp</span>
+                    <?php if ($is_wa_allowed): ?>
+                        <span class="channel-badge-owner">Khusus Pemilik</span>
+                    <?php else: ?>
+                        <span class="channel-badge-locked">Tidak Tersedia</span>
+                    <?php endif; ?>
+                </button>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- PANEL 1: NOTIFIKASI TELEGRAM (TERSEDIA UNTUK SEMUA PENGGUNA) -->
+            <!-- ============================================================ -->
+            <div id="panel-channel-telegram" class="settings-notif-group" style="display: flex; flex-direction: column; gap: 0.85rem;">
+                <!-- Status & Tautan Bot Telegram -->
+                <div class="tg-bot-card">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                        <div style="display: flex; align-items: center; gap: 0.55rem; font-size: 0.8125rem;">
+                            <span class="tg-status-dot"></span>
+                            <span>Bot Resmi: <strong id="tg-bot-name-label">@<?= htmlspecialchars($telegram_config['bot_username'] ?: 'TaskTrackReminderBot') ?></strong></span>
+                        </div>
+                        <a href="https://t.me/<?= htmlspecialchars($telegram_config['bot_username'] ?: 'TaskTrackReminderBot') ?>" target="_blank" rel="noopener noreferrer" class="btn-link-action" style="font-size: 0.75rem; color: #38bdf8; text-decoration: underline;">
+                            Buka Bot Telegram &nearr;
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Panduan Singkat Chat ID Telegram -->
+                <div class="tg-helper-callout">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <div>
+                        <strong>Cara Mendapatkan Chat ID Telegram:</strong>
+                        <ol style="margin: 3px 0 0; padding-left: 1.15rem; font-size: 0.75rem; line-height: 1.45;">
+                            <li>Buka bot Telegram kami di atas atau cari bot <code>@userinfobot</code> di Telegram.</li>
+                            <li>Kirim pesan apa saja atau klik <strong>/start</strong>. Bot akan membalas dengan ID Anda.</li>
+                            <li>Salin deretan angka <strong>Id</strong> tersebut dan tempelkan pada kolom di bawah ini.</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <!-- Input Chat ID Telegram -->
+                <div>
+                    <label for="tg-chat-id" style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Chat ID Telegram Anda:</label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <span style="position: absolute; left: 0.75rem; color: var(--text-muted); display: flex; align-items: center; pointer-events: none;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="22" y1="2" x2="11" y2="13"></line>
+                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                            </svg>
+                        </span>
+                        <input type="text" id="tg-chat-id" class="input-apple" placeholder="Contoh: 123456789 (atau ID grup: -100xxxx)" style="width: 100%; padding-left: 2.25rem;">
+                    </div>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; display: block;">Notifikasi dan pengingat batas waktu tugas kuliah akan dikirimkan langsung ke chat ini.</span>
+                </div>
+
+                <!-- Checkbox Aktifkan Telegram -->
+                <label style="display: flex; align-items: center; gap: 0.55rem; font-size: 0.84375rem; cursor: pointer; color: var(--text-main);">
+                    <input type="checkbox" id="check-enable-tg" checked style="accent-color: #38bdf8; width: 16px; height: 16px; cursor: pointer;">
+                    <span>Aktifkan notifikasi pengingat via Telegram</span>
+                </label>
+
+                <!-- Tombol Aksi Telegram -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
+                    <button type="button" id="btn-save-tg" class="btn-apple-primary" style="height: 38px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                            <polyline points="7 3 7 8 15 8"></polyline>
+                        </svg>
+                        <span>Simpan Pengaturan</span>
+                    </button>
+                    <button type="button" id="btn-test-tg" class="btn-apple-control" style="height: 38px; justify-content: center; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                        </svg>
+                        <span>Uji Coba Notifikasi</span>
+                    </button>
+                </div>
+
+                <!-- Status Feedback Telegram -->
+                <div id="tg-status-alert" style="display: none; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.8125rem; line-height: 1.45;"></div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- PANEL 2: NOTIFIKASI WHATSAPP (KHUSUS PEMILIK ATAU DIBATASI) -->
+            <!-- ============================================================ -->
+            <div id="panel-channel-whatsapp" class="settings-notif-group" style="display: none; flex-direction: column; gap: 0.85rem;">
+                <?php if ($is_wa_allowed): ?>
+                <!-- 1. Live WhatsApp Gateway Status Banner (Terintegrasi Langsung) -->
+                <div id="wa-gateway-status-card" class="wa-status-card">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                        <div style="display: flex; align-items: center; gap: 0.55rem; font-size: 0.8125rem;">
+                            <span id="wa-status-indicator" class="wa-status-dot wa-dot-connected"></span>
+                            <span id="wa-status-label" style="font-weight: 500;">Memeriksa koneksi WhatsApp...</span>
+                        </div>
+                        <button type="button" id="btn-wa-reconnect" class="btn-link-action" style="font-size: 0.75rem; color: #f43f5e; background: transparent; border: none; cursor: pointer; text-decoration: underline; display: none;">
+                            Putus Tautan
+                        </button>
+                    </div>
+
+                    <!-- Inline QR Code Panel -->
+                    <div id="wa-qr-container" style="display: none; margin-top: 0.75rem; padding: 0.85rem; background: rgba(0,0,0,0.25); border-radius: 10px; text-align: center; border: 1px dashed var(--border-subtle);">
+                        <p style="margin: 0 0 0.5rem; font-size: 0.8125rem; font-weight: 600; color: #fff;">Pindai QR Code di WhatsApp HP Anda</p>
+                        <div style="background: #fff; padding: 8px; border-radius: 8px; display: inline-block; margin-bottom: 0.5rem;">
+                            <img id="wa-qr-img" src="" alt="WhatsApp QR Code" width="180" height="180" style="display: block; width: 180px; height: 180px;">
+                        </div>
+                        <ol style="margin: 0; padding-left: 1.25rem; text-align: left; font-size: 0.75rem; color: var(--text-muted); line-height: 1.5;">
+                            <li>Buka WhatsApp di ponsel Anda</li>
+                            <li>Pilih menu <strong>Perangkat Tertaut</strong> &gt; <strong>Tautkan Perangkat</strong></li>
+                            <li>Arahkan kamera ke QR Code di atas (akan otomatis tersambung)</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <!-- Warning Rekomendasi Nomor Alternatif -->
+                <div class="wa-warning-callout">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                    <div>
+                        <strong>Perhatian:</strong>
+                        Disarankan menggunakan nomor WhatsApp cadangan atau nomor sekunder untuk bot notifikasi, bukan nomor pribadi utama Anda.
+                    </div>
+                </div>
+
+                <!-- 2. Switcher Target: Chat Pribadi vs Grup WhatsApp -->
+                <div>
+                    <label style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.4rem;">Tujuan Pengiriman Notifikasi:</label>
+                    <div class="wa-segmented-tabs" role="tablist">
+                        <button type="button" id="btn-target-personal" class="wa-tab-btn active" role="tab" aria-selected="true">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="12" cy="7" r="4"></circle>
+                            </svg>
+                            <span>Chat Pribadi</span>
+                        </button>
+                        <button type="button" id="btn-target-group" class="wa-tab-btn" role="tab" aria-selected="false">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>Grup WhatsApp</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. Target 1: Nomor HP Pribadi -->
+                <div id="wa-personal-panel">
+                    <label for="wa-phone-number" style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Nomor WhatsApp Pribadi:</label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <span style="position: absolute; left: 0.75rem; color: var(--text-muted); display: flex; align-items: center; pointer-events: none;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                            </svg>
+                        </span>
+                        <input type="tel" id="wa-phone-number" class="input-apple" placeholder="Contoh: 08123456789 atau 628123456789" style="width: 100%; padding-left: 2.25rem;">
+                    </div>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; display: block;">Pengingat batas waktu tugas kuliah akan dikirim ke nomor ini.</span>
+                </div>
+
+                <!-- 4. Target 2: Grup WhatsApp -->
+                <div id="wa-group-panel" style="display: none;">
+                    <label for="select-wa-group" style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Pilih Grup WhatsApp:</label>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <select id="select-wa-group" class="select-apple" style="flex: 1; height: 38px;">
+                            <option value="">-- Memuat daftar grup WhatsApp... --</option>
+                        </select>
+                        <button type="button" id="btn-refresh-groups" class="btn-apple-control" title="Muat ulang daftar grup" aria-label="Muat ulang daftar grup" style="padding: 0 0.65rem; min-width: 40px; height: 38px; justify-content: center;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="23 4 23 10 17 10"></polyline>
+                                <polyline points="1 20 1 14 7 14"></polyline>
+                                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; display: block;">Akun bot WhatsApp harus sudah bergabung di grup yang dipilih.</span>
+                </div>
+
+                <!-- 5. Checkbox Aktifkan -->
+                <label style="display: flex; align-items: center; gap: 0.55rem; font-size: 0.84375rem; cursor: pointer; color: var(--text-main);">
+                    <input type="checkbox" id="check-enable-wa" checked style="accent-color: #22c55e; width: 16px; height: 16px; cursor: pointer;">
+                    <span>Aktifkan notifikasi pengingat via WhatsApp</span>
+                </label>
+
+                <!-- 6. Aksi: Simpan & Uji Coba -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
+                    <button type="button" id="btn-save-wa" class="btn-apple-primary" style="height: 38px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                            <polyline points="7 3 7 8 15 8"></polyline>
+                        </svg>
+                        <span>Simpan Pengaturan</span>
+                    </button>
+                    <button type="button" id="btn-test-wa" class="btn-apple-control" style="height: 38px; justify-content: center; color: #34d399; border-color: rgba(52, 211, 153, 0.35);">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                        </svg>
+                        <span>Uji Coba Notifikasi</span>
+                    </button>
+                </div>
+
+                <!-- 7. Status Feedback Alert -->
+                <div id="wa-status-alert" style="display: none; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.8125rem; line-height: 1.45;"></div>
+                <?php else: ?>
+                <!-- State Tidak Tersedia (Khusus Pengguna Selain Akun Pemilik) -->
+                <div class="wa-restricted-card">
+                    <div class="wa-restricted-badge">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <span>Layanan Tidak Tersedia</span>
+                    </div>
+                    <h4 style="margin: 0.65rem 0 0.25rem; font-size: 0.9375rem; font-weight: 600; color: var(--text-main);">
+                        Notifikasi WhatsApp Dibatasi
+                    </h4>
+                    <p style="margin: 0 0 0.85rem; font-size: 0.8125rem; color: var(--text-muted); line-height: 1.5;">
+                        Integrasi notifikasi WhatsApp saat ini <strong>tidak tersedia</strong> untuk akun umum karena keterbatasan resource gateway. Fitur ini khusus diperuntukkan bagi akun pemilik sistem.
+                    </p>
+                    <div class="wa-restricted-recommendation">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 1px;" aria-hidden="true">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                        <div>
+                            <strong>Gunakan Notifikasi Telegram:</strong>
+                            Layanan notifikasi Telegram aktif dan dapat digunakan secara gratis oleh seluruh pengguna. Silakan klik tab <strong>Telegram</strong> di atas untuk menghubungkan bot pengingat tugas.
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="settings-dialog-footer">
+                <a href="index.php" class="settings-footer-link">Landing Page</a>
                 <form method="POST" action="logout.php" style="display: inline; margin: 0; padding: 0;">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
                     <button type="submit" class="btn-apple-control"
@@ -1240,9 +1482,7 @@ try {
         </div>
     </dialog>
 
-    <!-- ====================================================================
-         MODAL 5: TAMBAH PORTAL PERKULIAHAN KUSTOM
-         ==================================================================== -->
+    <!-- Modal 5: Tambah portal -->
     <dialog id="portal-modal" class="app-dialog" aria-labelledby="portal-dialog-title" aria-modal="true">
         <div class="dialog-content" style="max-width: 440px;">
             <div class="dialog-header">
@@ -1307,9 +1547,7 @@ try {
         </div>
     </dialog>
 
-    <!-- ====================================================================
-         MODAL 6: KONFIRMASI HAPUS (APPLE DESTRUCTIVE ACTION SHEET)
-         ==================================================================== -->
+    <!-- Modal 6: Konfirmasi hapus -->
     <dialog id="confirm-modal" class="app-dialog confirm-dialog" aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-message" aria-modal="true">
         <div class="confirm-dialog-body">
@@ -1334,15 +1572,13 @@ try {
 
     <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- CORE SCRIPTS -->
     <script>
-        window.SERVER_INITIAL_TASKS = <?= json_encode($user_tasks, JSON_UNESCAPED_UNICODE) ?>;
+        window.SERVER_INITIAL_TASKS = <?= secureJsonEncode($user_tasks) ?>;
     </script>
     <script type="module" src="js/app.js?v=<?= time() ?>"></script>
 
-    <!-- APPLE STUDIO INTERACTION ENHANCEMENTS -->
     <script>
-        // 1. Mobile Sidebar Toggle
+        // Mobile sidebar toggle
         const toggleSidebarBtn = document.getElementById('btn-toggle-sidebar');
         const studioSidebar = document.getElementById('studio-sidebar');
         if (toggleSidebarBtn && studioSidebar) {
@@ -1360,7 +1596,7 @@ try {
             });
         }
 
-        // 2. Sync Topbar Context Label with Active Nav Button
+        // Sync topbar context label with active view
         function updateTopbarLabel() {
             const activeBtn = document.querySelector('.sidebar-nav-btn.active');
             const topbarLabel = document.getElementById('topbar-active-view-label');
@@ -1376,7 +1612,7 @@ try {
         });
         updateTopbarLabel();
 
-        // 3. Apple Keyboard Shortcuts (⌘1: Dashboard, ⌘2: Tasks, ⌘3: Calendar, ⌘N: New Task, ⌘K: Search Focus)
+        // Keyboard shortcuts
         window.addEventListener('keydown', (e) => {
             const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
             const cmdKey = isMac ? e.metaKey : e.ctrlKey;

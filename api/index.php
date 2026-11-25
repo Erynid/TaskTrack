@@ -1,6 +1,6 @@
 <?php
 /**
- * TaskTrack - Central REST API Router (Tugas 10 - Database Integration)
+ * TaskTrack - Central REST API Router
  */
 
 if (!is_writable(session_save_path())) {
@@ -71,15 +71,16 @@ if (strpos($path, '/tasks') !== false) {
     require __DIR__ . '/me.php';
     exit;
 } elseif (strpos($path, '/dashboard') !== false) {
-    // Autentikasi Pengguna
-    if (!isset($_SESSION['user'])) {
+    // Autentikasi Pengguna (Fail-Closed: 401 jika unauthenticated atau ID null)
+    require_once __DIR__ . '/../config/auth.php';
+    $currentUserId = getCurrentUserId();
+    if (!$currentUserId) {
         jsonResponse('error', 'Akses ditolak: Autentikasi sesi diperlukan untuk mengakses endpoint ini.', 401);
     }
 
     try {
         $taskModel = new TaskModel();
-        // Ambil data tugas milik user yang sedang aktif
-        $currentUserId = $_SESSION['user']['id'] ?? 1;
+        // Ambil data tugas milik user yang sedang aktif secara terisolasi
         $tasks = $taskModel->getTasksByUserId($currentUserId);
 
         jsonResponse('success', [
