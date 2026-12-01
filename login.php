@@ -28,7 +28,7 @@ $csrf_token = $_SESSION['csrf_token'];
 
 // Jika sudah login, langsung alihkan ke dashboard utama
 if (isset($_SESSION['user'])) {
-    header("Location: dashboard.php");
+    header("Location: dashboard");
     exit;
 }
 
@@ -229,7 +229,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     <script>
         const authData = <?= secureJsonEncode($redirect_user) ?>;
         localStorage.setItem('tasktrack_agro_auth', JSON.stringify(authData));
-        window.location.href = 'dashboard.php';
+        window.location.href = 'dashboard';
     </script>
     <?php endif; ?>
 </head>
@@ -238,14 +238,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     <div class="auth-wrapper">
         <div class="auth-container">
             <div class="auth-brand-header">
-                <a href="index.php" class="auth-brand-logo" aria-label="Kembali ke Beranda TaskTrack">
+                <a href="index" class="auth-brand-logo" aria-label="Kembali ke Beranda TaskTrack">
                     <div class="brand-icon" aria-hidden="true">
                         <img src="assets/images/logo-app.png" alt="TaskTrack" class="dock-brand-img" width="34" height="34">
                     </div>
                     <span><?= $app_name ?></span>
                 </a>
                 <div style="display: flex; align-items: center; justify-content: center; gap: 0.75rem; margin-top: 0.45rem;">
-                    <a href="index.php" class="auth-back-link">
+                    <a href="index" class="auth-back-link">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="19" y1="12" x2="5" y2="12"></line>
                             <polyline points="12 19 5 12 12 5"></polyline>
@@ -309,7 +309,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 <?php endif; ?>
 
                 <!-- Form Login -->
-                <form id="form-login" action="login.php" method="POST" style="display: <?= $active_tab === 'login' ? 'block' : 'none' ?>;">
+                <form id="form-login" action="login" method="POST" style="display: <?= $active_tab === 'login' ? 'block' : 'none' ?>;">
                     <input type="hidden" name="action" value="login">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
 
@@ -356,7 +356,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 </form>
 
                 <!-- Form Register -->
-                <form id="form-register" action="login.php?tab=register" method="POST" style="display: <?= $active_tab === 'register' ? 'block' : 'none' ?>;">
+                <form id="form-register" action="login?tab=register" method="POST" style="display: <?= $active_tab === 'register' ? 'block' : 'none' ?>;">
                     <input type="hidden" name="action" value="register">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
 

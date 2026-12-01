@@ -23,7 +23,7 @@ generateCsrfToken();
 
 // Route Guard: Wajib login untuk mengakses dashboard (Fail-Closed)
 if (!isset($_SESSION['user'])) {
-    header("Location: login.php");
+    header("Location: login");
     exit;
 }
 
@@ -167,7 +167,7 @@ try {
         <aside class="studio-sidebar" id="studio-sidebar" role="navigation" aria-label="Navigasi Ruang Kerja Studio">
             <!-- Sidebar Header & Brand -->
             <div class="sidebar-header">
-                <a href="dashboard.php" class="sidebar-brand-link" aria-label="TaskTrack Beranda Studio">
+                <a href="dashboard" class="sidebar-brand-link" aria-label="TaskTrack Beranda Studio">
                     <div class="dock-brand-icon" aria-hidden="true">
                         <img src="assets/images/logo-app.png" alt="TaskTrack" class="dock-brand-img" width="34" height="34">
                     </div>
@@ -284,7 +284,7 @@ try {
                         <span class="status-orb" aria-hidden="true"></span>
                         <span>Lokal &bull; Siap</span>
                     </span>
-                    <a href="index.php" class="sidebar-home-icon-btn" title="Kembali ke Landing Page">
+                    <a href="index" class="sidebar-home-icon-btn" title="Kembali ke Landing Page">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
                             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
@@ -1471,8 +1471,8 @@ try {
             </div>
 
             <div class="settings-dialog-footer">
-                <a href="index.php" class="settings-footer-link">Landing Page</a>
-                <form method="POST" action="logout.php" style="display: inline; margin: 0; padding: 0;">
+                <a href="index" class="settings-footer-link">Landing Page</a>
+                <form method="POST" action="logout" style="display: inline; margin: 0; padding: 0;">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
                     <button type="submit" class="btn-apple-control"
                         style="color: #f43f5e; background: transparent; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem;">

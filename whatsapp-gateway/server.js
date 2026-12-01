@@ -4,7 +4,7 @@
  * Port: 2785
  */
 
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, Browsers } = require('@whiskeysockets/baileys');
 const express = require('express');
 const qrcodeTerminal = require('qrcode-terminal');
 const QRCode = require('qrcode');
@@ -89,14 +89,21 @@ let connectedUser = null;
 async function startWhatsApp() {
     try {
         const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-        const { version } = await fetchLatestBaileysVersion();
+        let version;
+        try {
+            const waVer = await fetchLatestWaWebVersion({});
+            version = waVer.version;
+        } catch (_) {
+            const bVer = await fetchLatestBaileysVersion();
+            version = bVer.version;
+        }
 
         sock = makeWASocket({
             version,
             auth: state,
             printQRInTerminal: false,
             logger: pino({ level: 'silent' }),
-            browser: ['TaskTrack Studio', 'Desktop', '1.0.0']
+            browser: Browsers.ubuntu('Chrome')
         });
 
         sock.ev.on('creds.update', saveCreds);

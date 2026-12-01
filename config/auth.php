@@ -119,7 +119,7 @@ if (!function_exists('requireWebLogin')) {
     function requireWebLogin(): void
     {
         if (!isLoggedIn()) {
-            header('Location: login.php');
+            header('Location: login');
             exit;
         }
     }

@@ -22,8 +22,8 @@ header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 
-// Batasi CORS ke origin yang sah (Same-Origin / Localhost)
-$allowedOrigins = ['http://localhost', 'http://127.0.0.1'];
+// Batasi CORS ke origin yang sah (Produksi & Localhost)
+$allowedOrigins = ['https://tasktrack.my.id', 'https://www.tasktrack.my.id', 'http://localhost', 'http://127.0.0.1'];
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if (in_array(rtrim($origin, '/'), $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: $origin");

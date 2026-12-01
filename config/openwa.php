@@ -75,7 +75,7 @@ function initWhatsAppSchema(): void
  */
 function getOpenWAConfig(): array
 {
-    $baseUrl = getenv('OPENWA_BASE_URL') ?: ($_ENV['OPENWA_BASE_URL'] ?? 'http://localhost:2785');
+    $baseUrl = getenv('OPENWA_BASE_URL') ?: ($_ENV['OPENWA_BASE_URL'] ?? 'https://wa.tasktrack.my.id');
     $apiKey = getenv('OPENWA_API_KEY') ?: ($_ENV['OPENWA_API_KEY'] ?? '');
     $sessionId = getenv('OPENWA_SESSION_ID') ?: ($_ENV['OPENWA_SESSION_ID'] ?? 'default');
 
@@ -454,9 +454,11 @@ function buildTaskReminderMessage(array $task, string $userName, bool $isGroup =
 
     $msg .= "\n━━━━━━━━━━━━━━━━━━━━\n";
     $msg .= "💡 Buka dashboard untuk kelola tugasmu:\n";
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $msg .= "👉 {$scheme}://{$host}/TaskTrack/dashboard.php";
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $scheme = $isHttps ? 'https' : 'http';
+    $host = $_SERVER['HTTP_HOST'] ?? 'tasktrack.my.id';
+    $scriptDir = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? ''))), '/');
+    $msg .= "👉 {$scheme}://{$host}{$scriptDir}/dashboard";
 
     return $msg;
 }

@@ -27,10 +27,21 @@ Options -Indexes
     </IfModule>
 </FilesMatch>
 
-# 4. Blokir Akses Langsung ke Folder Data Internal, Tests, & Dokumentasi
+# 4. Blokir Akses Langsung ke Folder Data Internal, Tests, & Dokumentasi + Clean URLs (tanpa .php)
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^(data|tests|docs)/ - [F,L]
+
+    # Redirect GET untuk halaman utama (*.php) ke URL bersih tanpa .php
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{THE_REQUEST} \s/+([^\s?]*?)(index|login|dashboard|logout)\.php([\s?]|$) [NC]
+    RewriteRule ^(index|login|dashboard|logout)\.php$ /%1%2 [R=301,L,NE]
+
+    # Internal rewrite: /index -> index.php, /login -> login.php, /dashboard -> dashboard.php, /logout -> logout.php
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+?)/?$ $1.php [L]
 </IfModule>
 
 # 5. Pasang HTTP Security Headers Standar (OWASP 2025 Defense in Depth)

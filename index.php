@@ -63,7 +63,7 @@ $logged_user = $_SESSION['user'] ?? null;
     <div class="dock-nav-wrapper">
         <header class="apple-dock-nav" role="banner">
             <div class="nav-brand-group">
-                <a href="index.php" class="dock-brand-logo" aria-label="TaskTrack Beranda">
+                <a href="index" class="dock-brand-logo" aria-label="TaskTrack Beranda">
                     <div class="dock-brand-icon" aria-hidden="true">
                         <img src="assets/images/logo-app.png" alt="TaskTrack" class="dock-brand-img" width="34" height="34">
                     </div>
@@ -109,10 +109,10 @@ $logged_user = $_SESSION['user'] ?? null;
                 </button>
 
                 <?php if ($is_logged_in): ?>
-                    <a href="dashboard.php" class="btn-apple-prominent">Buka Dashboard</a>
+                    <a href="dashboard" class="btn-apple-prominent">Buka Dashboard</a>
                 <?php else: ?>
-                    <a href="login.php" class="btn-apple-ghost">Masuk</a>
-                    <a href="login.php?tab=register" class="btn-apple-prominent">Daftar Akun</a>
+                    <a href="login" class="btn-apple-ghost">Masuk</a>
+                    <a href="login?tab=register" class="btn-apple-prominent">Daftar Akun</a>
                 <?php endif; ?>
             </div>
         </header>
@@ -123,10 +123,10 @@ $logged_user = $_SESSION['user'] ?? null;
                 <li><a href="#hero" class="mobile-drawer-link">Ikhtisar</a></li>
                 <li><a href="#workflow" class="mobile-drawer-link">Alur Kerja</a></li>
                 <?php if ($is_logged_in): ?>
-                    <li><a href="dashboard.php" class="mobile-drawer-link">Buka Dashboard</a></li>
+                    <li><a href="dashboard" class="mobile-drawer-link">Buka Dashboard</a></li>
                 <?php else: ?>
-                    <li><a href="login.php" class="mobile-drawer-link">Masuk</a></li>
-                    <li><a href="login.php?tab=register" class="mobile-drawer-link">Daftar Akun</a></li>
+                    <li><a href="login" class="mobile-drawer-link">Masuk</a></li>
+                    <li><a href="login?tab=register" class="mobile-drawer-link">Daftar Akun</a></li>
                 <?php endif; ?>
             </ul>
         </nav>
@@ -156,14 +156,14 @@ $logged_user = $_SESSION['user'] ?? null;
                     </p>
 
                     <div class="hero-action-row">
-                        <a href="login.php?tab=register" class="btn-apple-hero-primary">
+                        <a href="login?tab=register" class="btn-apple-hero-primary">
                             <span>Mulai sekarang, gratis</span>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <line x1="5" y1="12" x2="19" y2="12"></line>
                                 <polyline points="12 5 19 12 12 19"></polyline>
                             </svg>
                         </a>
-                        <a href="dashboard.php" class="btn-apple-hero-translucent">
+                        <a href="dashboard" class="btn-apple-hero-translucent">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="3" y="3" width="18" height="18" rx="2"></rect>
                                 <line x1="9" y1="3" x2="9" y2="21"></line>
@@ -396,9 +396,9 @@ $logged_user = $_SESSION['user'] ?? null;
                     <div class="footer-col">
                         <span class="footer-col-title">Aplikasi</span>
                         <ul class="footer-link-list">
-                            <li><a href="dashboard.php">Dashboard Demo</a></li>
-                            <li><a href="login.php">Masuk Akun</a></li>
-                            <li><a href="login.php?tab=register">Daftar Akun Baru</a></li>
+                            <li><a href="dashboard">Dashboard Demo</a></li>
+                            <li><a href="login">Masuk Akun</a></li>
+                            <li><a href="login?tab=register">Daftar Akun Baru</a></li>
                         </ul>
                     </div>
                     <div class="footer-col">
@@ -509,7 +509,7 @@ $logged_user = $_SESSION['user'] ?? null;
         // Global keyboard shortcut: Alt + D -> Dashboard
         window.addEventListener('keydown', (e) => {
             if (e.altKey && (e.key === 'd' || e.key === 'D')) {
-                window.location.href = 'dashboard.php';
+                window.location.href = 'dashboard';
             }
         });
     </script>

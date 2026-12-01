@@ -32,7 +32,7 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 
 // CORS Policy untuk origin yang diizinkan
-$allowedOrigins = ['http://localhost', 'http://127.0.0.1'];
+$allowedOrigins = ['https://tasktrack.my.id', 'https://www.tasktrack.my.id', 'http://localhost', 'http://127.0.0.1'];
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if (in_array(rtrim($origin, '/'), $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: $origin");

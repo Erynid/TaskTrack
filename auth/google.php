@@ -26,7 +26,7 @@ try {
 } catch (Exception $e) {
     error_log('[Google OAuth Init Error] ' . $e->getMessage());
     $_SESSION['auth_error'] = 'Gagal menginisialisasi Google Sign-In: ' . $e->getMessage();
-    header('Location: ../login.php');
+    header('Location: ../login');
     exit;
 }
 

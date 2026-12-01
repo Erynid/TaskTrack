@@ -39,7 +39,7 @@ if ($isJsonRequest) {
             localStorage.removeItem('tasktrack_agro_auth');
             sessionStorage.clear();
         } catch (e) {}
-        window.location.href = 'index.php?logged_out=1';
+        window.location.href = 'index?logged_out=1';
     </script>
 </head>
 <body style="background: #090a0e; color: #94a3b8; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0;">

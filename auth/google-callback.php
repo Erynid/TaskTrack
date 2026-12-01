@@ -26,7 +26,7 @@ require_once __DIR__ . '/../config/google.php';
 function failLogin(string $message): void
 {
     $_SESSION['auth_error'] = $message;
-    header('Location: ../login.php');
+    header('Location: ../login');
     exit;
 }
 
@@ -117,7 +117,7 @@ try {
         if (authData && authData.email) {
             localStorage.setItem('tasktrack_agro_auth', JSON.stringify(authData));
         }
-        window.location.href = '../dashboard.php';
+        window.location.href = '../dashboard';
     </script>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0c0e14; color: #fff; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0;">

@@ -3035,12 +3035,12 @@ function initApp() {
                     showWaAlert(data.message || `Pesan uji coba berhasil dikirim ${destDesc}`, 'success');
                     showToast('Pesan uji coba terkirim ke WhatsApp!', 'success');
                 } else {
-                    const extra = '<div style="margin-top:6px; font-size: 0.78rem; opacity: 0.9;"><strong>Catatan Gateway:</strong> Pastikan gateway WhatsApp aktif (<code>http://localhost:2785</code>) dan bot sudah menjadi anggota grup.</div>';
+                    const extra = '<div style="margin-top:6px; font-size: 0.78rem; opacity: 0.9;"><strong>Catatan Gateway:</strong> Pastikan WhatsApp Gateway &amp; Cloudflare Tunnel aktif dan bot sudah menjadi anggota grup.</div>';
                     showWaAlert(data.message || 'Gagal mengirim pesan uji coba.', 'warning', extra);
                     showToast(data.message || 'Gagal mengirim pesan uji coba.', 'warning');
                 }
             } catch (err) {
-                const extra = '<div style="margin-top:6px; font-size: 0.78rem; opacity: 0.9;">Gateway WhatsApp di port 2785 tidak merespons. Jalankan gateway terlebih dahulu.</div>';
+                const extra = '<div style="margin-top:6px; font-size: 0.78rem; opacity: 0.9;">WhatsApp Gateway tidak merespons. Jalankan gateway &amp; tunnel terlebih dahulu.</div>';
                 showWaAlert('Gagal menghubungi WhatsApp Gateway.', 'danger', extra);
                 showToast('Gagal menghubungi WhatsApp Gateway.', 'danger');
             } finally {
