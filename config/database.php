@@ -11,6 +11,7 @@ class Database
 
     private function __construct()
     {
+        $env = [];
         // Load variabel .env jika belum di-load oleh sistem
         if (file_exists(__DIR__ . '/../.env')) {
             $lines = file(__DIR__ . '/../.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -19,16 +20,22 @@ class Database
                     continue;
                 if (strpos($line, '=') !== false) {
                     list($name, $value) = explode('=', $line, 2);
-                    putenv(sprintf('%s=%s', trim($name), trim($value)));
+                    $key = trim($name);
+                    $val = trim($value);
+                    $env[$key] = $val;
+                    $_ENV[$key] = $val;
+                    if (function_exists('putenv')) {
+                        @putenv(sprintf('%s=%s', $key, $val));
+                    }
                 }
             }
         }
 
-        $host = getenv('DB_HOST') ?: '127.0.0.1';
-        $db = getenv('DB_NAME') ?: 'tasktrack_db';
-        $user = getenv('DB_USER') ?: 'root';
-        $pass = getenv('DB_PASS') ?: '';
-        $port = getenv('DB_PORT') ?: '3306';
+        $host = $env['DB_HOST'] ?? (getenv('DB_HOST') ?: '127.0.0.1');
+        $db   = $env['DB_NAME'] ?? (getenv('DB_NAME') ?: 'tasktrack_db');
+        $user = $env['DB_USER'] ?? (getenv('DB_USER') ?: 'root');
+        $pass = $env['DB_PASS'] ?? (getenv('DB_PASS') ?: '');
+        $port = $env['DB_PORT'] ?? (getenv('DB_PORT') ?: '3306');
 
         $dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";
         $options = [

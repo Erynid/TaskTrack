@@ -66,13 +66,33 @@ function initTelegramSchema(): void
  */
 function getTelegramConfig(): array
 {
-    $token = getenv('TELEGRAM_BOT_TOKEN') ?: ($_ENV['TELEGRAM_BOT_TOKEN'] ?? '');
-    $botUsername = getenv('TELEGRAM_BOT_USERNAME') ?: ($_ENV['TELEGRAM_BOT_USERNAME'] ?? 'TaskTrackReminderBot');
+    static $envLoaded = false;
+    if (!$envLoaded && file_exists(__DIR__ . '/../.env')) {
+        $lines = file(__DIR__ . '/../.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if (empty($line) || strpos($line, '#') === 0) continue;
+            if (strpos($line, '=') !== false) {
+                list($name, $value) = explode('=', $line, 2);
+                $name = trim($name);
+                $value = trim($value, " \t\n\r\0\x0B\"'");
+                if (function_exists('putenv')) {
+                    @putenv("{$name}={$value}");
+                }
+                $_ENV[$name] = $value;
+            }
+        }
+        $envLoaded = true;
+    }
+
+    $token = $_ENV['TELEGRAM_BOT_TOKEN'] ?? (getenv('TELEGRAM_BOT_TOKEN') ?: '');
+    $botUsername = $_ENV['TELEGRAM_BOT_USERNAME'] ?? (getenv('TELEGRAM_BOT_USERNAME') ?: 'TaskTrackPengingat_bot');
+    $apiBaseUrl = $_ENV['TELEGRAM_API_BASE_URL'] ?? (getenv('TELEGRAM_API_BASE_URL') ?: 'https://api.telegram.org');
 
     return [
         'bot_token' => trim($token),
         'bot_username' => ltrim(trim($botUsername), '@'),
-        'api_base_url' => 'https://api.telegram.org'
+        'api_base_url' => rtrim(trim($apiBaseUrl), '/')
     ];
 }
 
@@ -104,7 +124,6 @@ function fetchTelegramBotInfo(): array
     $response = curl_exec($ch);
     $curlError = curl_error($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
 
     if ($curlError) {
         return [
@@ -192,7 +211,6 @@ function sendTelegramMessage($chatId, string $message, string $parseMode = 'HTML
     $response = curl_exec($ch);
     $curlError = curl_error($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
 
     if ($curlError) {
         error_log('[TaskTrack Telegram Send cURL Error] ' . $curlError);

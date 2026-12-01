@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
         'lifetime' => 0,
         'path' => '/',
         'domain' => '',
-        'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
@@ -315,7 +315,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     <div class="auth-form-field">
                         <label for="login-email" class="auth-label">Email</label>
-                        <input type="email" id="login-email" name="email" class="auth-input" placeholder="contoh: nama@email.com" required autofocus>
+                        <input type="email" id="login-email" name="email" class="auth-input" placeholder="contoh: nama@email.com" autocomplete="off" required autofocus>
                     </div>
 
                     <div class="auth-form-field">
@@ -367,7 +367,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     <div class="auth-form-field">
                         <label for="reg-email" class="auth-label">Email</label>
-                        <input type="email" id="reg-email" name="email" class="auth-input" placeholder="nama@email.com" required>
+                        <input type="email" id="reg-email" name="email" class="auth-input" placeholder="nama@email.com" autocomplete="off" required>
                     </div>
 
                     <div class="auth-form-field">

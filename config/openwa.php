@@ -87,6 +87,18 @@ function getOpenWAConfig(): array
 }
 
 /**
+ * Bangun header HTTP standar OpenWA termasuk X-API-Key bila dikonfigurasi
+ */
+function buildOpenWaHeaders(array $config, array $extra = []): array
+{
+    $headers = array_merge(['Accept: application/json'], $extra);
+    if (!empty($config['api_key'])) {
+        $headers[] = "X-API-Key: {$config['api_key']}";
+    }
+    return $headers;
+}
+
+/**
  * Periksa apakah pengguna memiliki hak akses ke layanan WhatsApp Gateway.
  * Sesuai kebijakan sistem, notifikasi WhatsApp hanya dibuka khusus untuk akun pemilik / administrator.
  * Pengguna umum diarahkan untuk menggunakan Notifikasi Telegram.
@@ -182,6 +194,7 @@ function fetchWhatsAppGatewayStatus(): array
 
     $ch = curl_init($endpoint);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, buildOpenWaHeaders($config));
     curl_setopt($ch, CURLOPT_TIMEOUT, 4);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
 
@@ -233,7 +246,7 @@ function disconnectWhatsAppGateway(): array
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([]));
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, buildOpenWaHeaders($config, ['Content-Type: application/json']));
     curl_setopt($ch, CURLOPT_TIMEOUT, 5);
 
     $response = curl_exec($ch);
@@ -263,6 +276,7 @@ function fetchWhatsAppGroups(): array
 
     $ch = curl_init($endpoint);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, buildOpenWaHeaders($config));
     curl_setopt($ch, CURLOPT_TIMEOUT, 8);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
 

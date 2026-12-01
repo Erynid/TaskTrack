@@ -1168,7 +1168,7 @@ const taskModal = document.getElementById('task-modal');
 const closeTaskModalBtn = document.getElementById('btn-close-task-modal');
 let lastActiveTrigger = null; // Menyimpan elemen tombol yang aktif sebelum modal dibuka untuk accessibility focus restoration
 
-function openTaskModal(task = null) {
+function openTaskModal(task = null, defaultDateKey = null) {
     if (!taskModal) return;
 
     disableBrowserAutofill();
@@ -1206,6 +1206,10 @@ function openTaskModal(task = null) {
         announce(`Formulir dibuka untuk menyunting tugas "${task.title}"`);
     } else {
         resetTaskForm();
+        if (defaultDateKey) {
+            const inputDeadline = document.getElementById('input-deadline');
+            if (inputDeadline) inputDeadline.value = `${defaultDateKey}T23:59`;
+        }
         if (formTitle) formTitle.textContent = 'Tambah Tugas Kuliah Baru';
         if (saveBtnLabel) saveBtnLabel.textContent = 'Simpan Kartu Tugas';
         announce('Formulir tambah tugas baru dibuka');
@@ -1472,6 +1476,8 @@ function updateDashboard() {
 }
 
 let currentCalendarDate = new Date();
+let currentCalendarView = 'month';
+let draggedCalendarTaskId = null;
 
 const CALENDAR_MONTH_NAMES = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -1501,11 +1507,91 @@ function formatCalendarDateKey(year, month, day) {
     return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+function extractTaskTime(deadline) {
+    if (!deadline || deadline.length < 16) return '23:59';
+    return deadline.slice(11, 16);
+}
+
+async function rescheduleTaskDate(taskId, newDateKey) {
+    const task = findTaskById(tasks, taskId);
+    if (!task || !newDateKey) return;
+
+    const timePart = extractTaskTime(task.deadline);
+    const newDeadline = `${newDateKey}T${timePart}`;
+    if (task.deadline === newDeadline) return;
+
+    task.deadline = newDeadline;
+    saveTasks();
+    renderCalendar();
+    announce(`Tenggat tugas "${task.title}" dipindahkan ke ${newDateKey}`);
+
+    try {
+        await fetch(`${API_TASKS_URL}?id=${encodeURIComponent(taskId)}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': getCsrfToken()
+            },
+            body: JSON.stringify({ due_date: `${newDateKey} ${timePart}:00` })
+        });
+    } catch (err) {
+        console.warn('Gagal menyinkronkan perubahan tanggal ke server:', err);
+    }
+}
+
+function attachCalendarDropTarget(el, dateKey) {
+    el.setAttribute('data-date', dateKey);
+
+    el.addEventListener('dragover', (e) => {
+        if (!draggedCalendarTaskId) return;
+        e.preventDefault();
+        el.classList.add('drag-over');
+    });
+
+    el.addEventListener('dragleave', () => {
+        el.classList.remove('drag-over');
+    });
+
+    el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.classList.remove('drag-over');
+        const taskId = draggedCalendarTaskId || e.dataTransfer?.getData('text/plain');
+        draggedCalendarTaskId = null;
+        if (taskId) {
+            rescheduleTaskDate(taskId, dateKey);
+        }
+    });
+
+    el.addEventListener('click', (e) => {
+        if (e.target.closest('.cal-task-pill') || e.target.closest('.cal-more-badge') || e.target.closest('.cal-week-card')) {
+            return;
+        }
+        openTaskModal(null, dateKey);
+    });
+}
+
 function renderCalendarHeaderTitle(year, month) {
     const titleElement = document.getElementById('calendar-month-year');
-    if (titleElement) {
-        titleElement.textContent = `${CALENDAR_MONTH_NAMES[month]} ${year}`;
+    if (!titleElement) return;
+
+    if (currentCalendarView === 'week') {
+        const startOfWeek = new Date(currentCalendarDate);
+        startOfWeek.setDate(currentCalendarDate.getDate() - currentCalendarDate.getDay());
+        const endOfWeek = new Date(startOfWeek);
+        endOfWeek.setDate(startOfWeek.getDate() + 6);
+
+        const startMonth = CALENDAR_MONTH_NAMES[startOfWeek.getMonth()].slice(0, 3);
+        const endMonth = CALENDAR_MONTH_NAMES[endOfWeek.getMonth()].slice(0, 3);
+        if (startOfWeek.getMonth() === endOfWeek.getMonth()) {
+            titleElement.textContent = `${startOfWeek.getDate()} – ${endOfWeek.getDate()} ${CALENDAR_MONTH_NAMES[endOfWeek.getMonth()]} ${endOfWeek.getFullYear()}`;
+        } else {
+            titleElement.textContent = `${startOfWeek.getDate()} ${startMonth} – ${endOfWeek.getDate()} ${endMonth} ${endOfWeek.getFullYear()}`;
+        }
+        return;
     }
+
+    titleElement.textContent = `${CALENDAR_MONTH_NAMES[month]} ${year}`;
 }
 
 function renderCalendarDayNames(grid) {
@@ -1520,50 +1606,260 @@ function renderCalendarDayNames(grid) {
 function renderCalendarLeadingEmptyCells(grid, count) {
     for (let i = 0; i < count; i++) {
         const emptyCell = document.createElement('div');
-        emptyCell.className = 'cal-cell';
+        emptyCell.className = 'cal-cell cal-cell-empty';
         emptyCell.style.opacity = '0.3';
         grid.appendChild(emptyCell);
     }
 }
 
-function renderCalendarTaskPill(task) {
-    const color = getCalendarTaskColor(task.status);
-    const title = escapeHtml(task.title);
-    const course = escapeHtml(task.course);
+function createCalendarTaskPillElement(task) {
+    const pill = document.createElement('span');
+    pill.className = 'cal-task-pill';
+    pill.style.background = getCalendarTaskColor(task.status);
+    pill.style.cursor = 'pointer';
+    pill.draggable = true;
+    const timeStr = extractTaskTime(task.deadline);
+    pill.title = `${task.title} (${task.course}) • ${timeStr} — Seret untuk pindah tanggal`;
+    pill.textContent = `${timeStr !== '23:59' ? timeStr + ' ' : ''}${task.title}`;
 
-    return `
-        <span class="cal-task-pill" style="background: ${color}; cursor: pointer;" onclick="window.openDetailDirect('${task.id}')" title="${title} (${course})">
-            ${title}
-        </span>
-    `;
+    pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.openDetailDirect(task.id);
+    });
+
+    pill.addEventListener('dragstart', (e) => {
+        draggedCalendarTaskId = task.id;
+        pill.classList.add('is-dragging');
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', task.id);
+        }
+    });
+
+    pill.addEventListener('dragend', () => {
+        draggedCalendarTaskId = null;
+        pill.classList.remove('is-dragging');
+        document.querySelectorAll('.cal-cell.drag-over, .cal-week-col.drag-over').forEach(el => el.classList.remove('drag-over'));
+    });
+
+    return pill;
 }
 
 function renderCalendarDayCell(year, month, day, dayTasks, today) {
+    const dateKey = formatCalendarDateKey(year, month, day);
     const cell = document.createElement('div');
-    cell.className = 'cal-cell';
+    cell.className = 'cal-cell cal-cell-interactive';
+    cell.title = `Klik untuk tambah tugas pada ${day} ${CALENDAR_MONTH_NAMES[month]} ${year}`;
 
     if (isSameDay(today, year, month, day)) {
         cell.classList.add('today');
     }
 
+    const headerRow = document.createElement('div');
+    headerRow.className = 'cal-cell-top';
+
+    const numSpan = document.createElement('span');
+    numSpan.className = 'cal-cell-num';
+    numSpan.textContent = day;
+
+    const addHint = document.createElement('span');
+    addHint.className = 'cal-add-hint';
+    addHint.textContent = '+';
+    addHint.setAttribute('aria-hidden', 'true');
+
+    headerRow.appendChild(numSpan);
+    headerRow.appendChild(addHint);
+    cell.appendChild(headerRow);
+
     if (dayTasks && dayTasks.length > 0) {
         cell.classList.add('has-tasks');
-        const pillsHtml = dayTasks.map(renderCalendarTaskPill).join('');
-        cell.innerHTML = `
-            <div class="cal-cell-grid">
-                <span class="cal-cell-num">${day}</span>
-                <div class="cal-tasks-wrapper">
-                    ${pillsHtml}
-                </div>
-            </div>
-        `;
-    } else {
-        cell.innerHTML = `
-            <span class="cal-cell-num">${day}</span>
-        `;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'cal-tasks-wrapper';
+
+        const maxVisible = 3;
+        dayTasks.slice(0, maxVisible).forEach(task => {
+            wrapper.appendChild(createCalendarTaskPillElement(task));
+        });
+
+        if (dayTasks.length > maxVisible) {
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'cal-more-badge';
+            moreBtn.textContent = `+${dayTasks.length - maxVisible} lainnya`;
+            moreBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                currentCalendarDate = new Date(year, month, day);
+                setCalendarView('week');
+            });
+            wrapper.appendChild(moreBtn);
+        }
+
+        cell.appendChild(wrapper);
     }
 
+    attachCalendarDropTarget(cell, dateKey);
     return cell;
+}
+
+function renderCalendarWeekView(grid, tasksByDate, today) {
+    grid.className = 'cal-week-grid';
+    const startOfWeek = new Date(currentCalendarDate);
+    startOfWeek.setDate(currentCalendarDate.getDate() - currentCalendarDate.getDay());
+
+    for (let i = 0; i < 7; i++) {
+        const d = new Date(startOfWeek);
+        d.setDate(startOfWeek.getDate() + i);
+        const y = d.getFullYear();
+        const m = d.getMonth();
+        const day = d.getDate();
+        const dateKey = formatCalendarDateKey(y, m, day);
+        const dayTasks = tasksByDate[dateKey] || [];
+
+        const col = document.createElement('div');
+        col.className = 'cal-week-col';
+        if (isSameDay(today, y, m, day)) {
+            col.classList.add('today');
+        }
+
+        const colHeader = document.createElement('div');
+        colHeader.className = 'cal-week-col-header';
+        colHeader.innerHTML = `
+            <div class="cal-week-day-meta">
+                <span class="cal-week-day-name">${CALENDAR_DAY_NAMES[i]}</span>
+                <span class="cal-week-day-num">${day}</span>
+            </div>
+            <button type="button" class="cal-week-add-btn" title="Tambah tugas pada ${day} ${CALENDAR_MONTH_NAMES[m]}" aria-label="Tambah tugas">+</button>
+        `;
+        colHeader.querySelector('.cal-week-add-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            openTaskModal(null, dateKey);
+        });
+        col.appendChild(colHeader);
+
+        const body = document.createElement('div');
+        body.className = 'cal-week-col-body';
+
+        if (dayTasks.length === 0) {
+            const emptyHint = document.createElement('div');
+            emptyHint.className = 'cal-week-empty';
+            emptyHint.textContent = 'Kosong';
+            body.appendChild(emptyHint);
+        } else {
+            dayTasks.forEach(task => {
+                const card = document.createElement('div');
+                card.className = 'cal-week-card';
+                card.style.borderLeftColor = getCalendarTaskColor(task.status);
+                card.draggable = true;
+                card.innerHTML = `
+                    <div class="cal-week-card-time">${escapeHtml(extractTaskTime(task.deadline))}</div>
+                    <div class="cal-week-card-title">${escapeHtml(task.title)}</div>
+                    <div class="cal-week-card-course">${escapeHtml(task.course)}</div>
+                `;
+                card.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    window.openDetailDirect(task.id);
+                });
+                card.addEventListener('dragstart', (e) => {
+                    draggedCalendarTaskId = task.id;
+                    card.classList.add('is-dragging');
+                    if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', task.id);
+                    }
+                });
+                card.addEventListener('dragend', () => {
+                    draggedCalendarTaskId = null;
+                    card.classList.remove('is-dragging');
+                    document.querySelectorAll('.cal-week-col.drag-over').forEach(el => el.classList.remove('drag-over'));
+                });
+                body.appendChild(card);
+            });
+        }
+
+        col.appendChild(body);
+        attachCalendarDropTarget(col, dateKey);
+        grid.appendChild(col);
+    }
+}
+
+function renderCalendarAgendaView(grid) {
+    grid.className = 'cal-agenda-list';
+    const year = currentCalendarDate.getFullYear();
+    const month = currentCalendarDate.getMonth();
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+
+    const monthTasks = tasks
+        .filter(t => t.deadline && t.deadline.startsWith(monthPrefix))
+        .sort((a, b) => a.deadline.localeCompare(b.deadline));
+
+    if (monthTasks.length === 0) {
+        grid.innerHTML = `
+            <div class="cal-agenda-empty">
+                <p>Tidak ada jadwal tugas pada ${CALENDAR_MONTH_NAMES[month]} ${year}.</p>
+                <button type="button" class="btn-apple-prominent" id="btn-agenda-add-task">+ Tambah Tugas</button>
+            </div>
+        `;
+        grid.querySelector('#btn-agenda-add-task')?.addEventListener('click', () => {
+            openTaskModal(null, formatCalendarDateKey(year, month, currentCalendarDate.getDate()));
+        });
+        return;
+    }
+
+    const grouped = {};
+    monthTasks.forEach(t => {
+        const key = t.deadline.slice(0, 10);
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(t);
+    });
+
+    Object.keys(grouped).sort().forEach(dateKey => {
+        const [y, m, d] = dateKey.split('-').map(Number);
+        const dateObj = new Date(y, m - 1, d);
+        const dayName = CALENDAR_DAY_NAMES[dateObj.getDay()];
+
+        const groupEl = document.createElement('div');
+        groupEl.className = 'cal-agenda-group';
+
+        const dateCol = document.createElement('div');
+        dateCol.className = 'cal-agenda-date-col';
+        dateCol.innerHTML = `
+            <span class="cal-agenda-day">${dayName}</span>
+            <span class="cal-agenda-num">${d} ${CALENDAR_MONTH_NAMES[m - 1].slice(0, 3)}</span>
+        `;
+        dateCol.addEventListener('click', () => openTaskModal(null, dateKey));
+        groupEl.appendChild(dateCol);
+
+        const itemsCol = document.createElement('div');
+        itemsCol.className = 'cal-agenda-items-col';
+
+        grouped[dateKey].forEach(task => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'cal-agenda-item';
+            const color = getCalendarTaskColor(task.status);
+            item.innerHTML = `
+                <span class="cal-agenda-dot" style="background: ${color};"></span>
+                <span class="cal-agenda-time">${escapeHtml(extractTaskTime(task.deadline))}</span>
+                <span class="cal-agenda-title">${escapeHtml(task.title)}</span>
+                <span class="cal-agenda-course">${escapeHtml(task.course)}</span>
+            `;
+            item.addEventListener('click', () => window.openDetailDirect(task.id));
+            itemsCol.appendChild(item);
+        });
+
+        groupEl.appendChild(itemsCol);
+        grid.appendChild(groupEl);
+    });
+}
+
+function setCalendarView(viewName) {
+    currentCalendarView = viewName;
+    document.querySelectorAll('.cal-view-btn').forEach(btn => {
+        const active = btn.getAttribute('data-cal-view') === viewName;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    renderCalendar();
 }
 
 function renderCalendar() {
@@ -1575,14 +1871,26 @@ function renderCalendar() {
 
     renderCalendarHeaderTitle(year, month);
     grid.innerHTML = '';
+
+    const today = new Date();
+    const tasksByDate = groupTasksByDate(tasks);
+
+    if (currentCalendarView === 'week') {
+        renderCalendarWeekView(grid, tasksByDate, today);
+        return;
+    }
+
+    if (currentCalendarView === 'agenda') {
+        renderCalendarAgendaView(grid);
+        return;
+    }
+
+    grid.className = 'calendar-table-grid';
     renderCalendarDayNames(grid);
 
     const firstDayIndex = new Date(year, month, 1).getDay();
     const totalDays = new Date(year, month + 1, 0).getDate();
     renderCalendarLeadingEmptyCells(grid, firstDayIndex);
-
-    const today = new Date();
-    const tasksByDate = groupTasksByDate(tasks);
 
     for (let day = 1; day <= totalDays; day++) {
         const dateKey = formatCalendarDateKey(year, month, day);
@@ -2079,13 +2387,21 @@ function initApp() {
 
     if (prevMonthBtn) {
         prevMonthBtn.addEventListener('click', () => {
-            currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+            if (currentCalendarView === 'week') {
+                currentCalendarDate.setDate(currentCalendarDate.getDate() - 7);
+            } else {
+                currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+            }
             renderCalendar();
         });
     }
     if (nextMonthBtn) {
         nextMonthBtn.addEventListener('click', () => {
-            currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+            if (currentCalendarView === 'week') {
+                currentCalendarDate.setDate(currentCalendarDate.getDate() + 7);
+            } else {
+                currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+            }
             renderCalendar();
         });
     }
@@ -2095,6 +2411,13 @@ function initApp() {
             renderCalendar();
         });
     }
+
+    document.querySelectorAll('.cal-view-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const view = btn.getAttribute('data-cal-view');
+            if (view) setCalendarView(view);
+        });
+    });
 
     const settingsModal = document.getElementById('settings-modal');
     const openSettingsBtn = document.getElementById('btn-open-settings');
@@ -2388,11 +2711,23 @@ function initApp() {
     // Telegram Notification Handler (Publik / Seluruh Pengguna)
     // =========================================================================
     const tgChatIdInput = document.getElementById('tg-chat-id');
+    const tgPhoneWarning = document.getElementById('tg-phone-warning');
     const tgCheckEnable = document.getElementById('check-enable-tg');
     const tgSaveBtn = document.getElementById('btn-save-tg');
     const tgTestBtn = document.getElementById('btn-test-tg');
     const tgStatusAlert = document.getElementById('tg-status-alert');
     const tgBotNameLabel = document.getElementById('tg-bot-name-label');
+
+    if (tgChatIdInput) {
+        tgChatIdInput.addEventListener('input', () => {
+            const val = tgChatIdInput.value.trim();
+            if (val.startsWith('08') || val.startsWith('628') || val.startsWith('+62')) {
+                if (tgPhoneWarning) tgPhoneWarning.style.display = 'block';
+            } else {
+                if (tgPhoneWarning) tgPhoneWarning.style.display = 'none';
+            }
+        });
+    }
 
     function showTgAlert(message, type = 'info', extraHtml = '') {
         if (!tgStatusAlert) return;
@@ -2483,6 +2818,11 @@ function initApp() {
             if (!chatId) {
                 showTgAlert('Silakan masukkan Chat ID Telegram Anda terlebih dahulu.', 'warning');
                 if (tgChatIdInput) tgChatIdInput.focus();
+                return;
+            }
+
+            if (chatId.startsWith('08') || chatId.startsWith('628') || chatId.startsWith('+62')) {
+                showTgAlert('Perhatian: Anda memasukkan nomor telepon HP. Chat ID Telegram bukan nomor HP, melainkan deretan angka ID unik akun. Silakan cari bot @userinfobot di Telegram untuk melihat ID Anda.', 'warning');
                 return;
             }
 

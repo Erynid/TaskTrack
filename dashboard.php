@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
         'lifetime' => 0,
         'path' => '/',
         'domain' => '',
-        'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
@@ -605,8 +605,8 @@ try {
                                     <div class="ronova-chibi-bubble" id="ronova-chibi-bubble">
                                         <span>Semangat nugasnya! ✦</span>
                                     </div>
-                                    <img src="assets/images/ronova-chibi-peeker.png?v=<?= time() ?>"
-                                        alt="Ronova Chibi Peeker" class="ronova-chibi-img" width="68" height="68" loading="eager">
+                                    <img src="assets/images/ronova-chibi-peeker.png?v=<?= @filemtime(__DIR__ . '/assets/images/ronova-chibi-peeker.png') ?: '1' ?>"
+                                        alt="Ronova Chibi Peeker" class="ronova-chibi-img" width="68" height="68" loading="lazy" decoding="async">
                                 </button>
 
                                 <div class="kanban-column-header">
@@ -733,26 +733,33 @@ try {
                     <div class="calendar-studio-card">
                         <div class="calendar-header-toolbar">
                             <div class="cal-title-group">
-                                <span class="cal-eyebrow">Kalender Akademik Bulanan</span>
+                                <span class="cal-eyebrow">Kalender Akademik</span>
                                 <h1 id="heading-calendar" class="sr-only">Calendar</h1>
                                 <h2 id="calendar-month-year" class="cal-month-heading"><?= date('F Y') ?></h2>
                             </div>
-                            <div class="calendar-nav-buttons">
-                                <button type="button" class="btn-apple-control" id="btn-prev-month"
-                                    aria-label="Bulan sebelumnya">
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2.5">
-                                        <polyline points="15 18 9 12 15 6"></polyline>
-                                    </svg>
-                                </button>
-                                <button type="button" class="btn-apple-control" id="btn-today-month">Bulan Ini</button>
-                                <button type="button" class="btn-apple-control" id="btn-next-month"
-                                    aria-label="Bulan berikutnya">
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2.5">
-                                        <polyline points="9 18 15 12 9 6"></polyline>
-                                    </svg>
-                                </button>
+                            <div class="calendar-controls-cluster">
+                                <div class="cal-view-switcher" role="tablist" aria-label="Tampilan Kalender">
+                                    <button type="button" class="cal-view-btn active" data-cal-view="month" role="tab" aria-selected="true">Bulan</button>
+                                    <button type="button" class="cal-view-btn" data-cal-view="week" role="tab" aria-selected="false">Minggu</button>
+                                    <button type="button" class="cal-view-btn" data-cal-view="agenda" role="tab" aria-selected="false">Agenda</button>
+                                </div>
+                                <div class="calendar-nav-buttons">
+                                    <button type="button" class="btn-apple-control" id="btn-prev-month"
+                                        aria-label="Periode sebelumnya">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2.5">
+                                            <polyline points="15 18 9 12 15 6"></polyline>
+                                        </svg>
+                                    </button>
+                                    <button type="button" class="btn-apple-control" id="btn-today-month">Hari Ini</button>
+                                    <button type="button" class="btn-apple-control" id="btn-next-month"
+                                        aria-label="Periode berikutnya">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2.5">
+                                            <polyline points="9 18 15 12 9 6"></polyline>
+                                        </svg>
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -970,9 +977,6 @@ try {
                     <button type="button" id="btn-reset-form" class="btn-apple-control">
                         Batal
                     </button>
-                    <span class="form-keyboard-hint">
-                        Pintasan: <kbd>Ctrl</kbd> + <kbd>Enter</kbd>
-                    </span>
                 </div>
             </form>
         </div>
@@ -1250,18 +1254,18 @@ try {
 
                 <!-- Panduan Singkat Chat ID Telegram -->
                 <div class="tg-helper-callout">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
                         <circle cx="12" cy="12" r="10"></circle>
                         <line x1="12" y1="16" x2="12" y2="12"></line>
                         <line x1="12" y1="8" x2="12.01" y2="8"></line>
                     </svg>
-                    <div>
-                        <strong>Cara Mendapatkan Chat ID Telegram:</strong>
-                        <ol style="margin: 3px 0 0; padding-left: 1.15rem; font-size: 0.75rem; line-height: 1.45;">
-                            <li>Buka bot Telegram kami di atas atau cari bot <code>@userinfobot</code> di Telegram.</li>
-                            <li>Kirim pesan apa saja atau klik <strong>/start</strong>. Bot akan membalas dengan ID Anda.</li>
-                            <li>Salin deretan angka <strong>Id</strong> tersebut dan tempelkan pada kolom di bawah ini.</li>
-                        </ol>
+                    <div style="flex: 1;">
+                        <strong style="margin-bottom: 0.35rem; display: block; font-size: 0.8125rem;">Cara Cepat Mendapatkan Chat ID Telegram:</strong>
+                        <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; line-height: 1.45;">
+                            <div>1. Buka Telegram lalu cari bot <code>@userinfobot</code>.</div>
+                            <div>2. Klik tombol <strong>Start</strong> (atau kirim pesan apa saja).</div>
+                            <div>3. Salin angka <strong>Id</strong> yang dibalas bot (contoh: <code>123456789</code>) lalu tempel ke bawah.</div>
+                        </div>
                     </div>
                 </div>
 
@@ -1275,9 +1279,12 @@ try {
                                 <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                             </svg>
                         </span>
-                        <input type="text" id="tg-chat-id" class="input-apple" placeholder="Contoh: 123456789 (atau ID grup: -100xxxx)" style="width: 100%; padding-left: 2.25rem;">
+                        <input type="text" id="tg-chat-id" class="input-apple" placeholder="Contoh: 123456789 (Bukan nomor HP)" style="width: 100%; padding-left: 2.25rem;">
                     </div>
-                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; display: block;">Notifikasi dan pengingat batas waktu tugas kuliah akan dikirimkan langsung ke chat ini.</span>
+                    <div id="tg-phone-warning" style="display: none; margin-top: 0.4rem; padding: 0.45rem 0.65rem; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 6px; font-size: 0.75rem; color: #fbbf24; line-height: 1.4;">
+                        <strong>⚠️ Anda memasukkan nomor HP:</strong> Chat ID Telegram <em>bukan</em> nomor telepon, melainkan angka ID akun unik Telegram. Cari bot <code>@userinfobot</code> di Telegram untuk melihat ID Anda.
+                    </div>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; display: block;">Pengingat batas waktu tugas kuliah akan dikirimkan langsung ke chat Telegram ini.</span>
                 </div>
 
                 <!-- Checkbox Aktifkan Telegram -->

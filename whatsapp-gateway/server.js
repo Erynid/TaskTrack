@@ -10,11 +10,72 @@ const qrcodeTerminal = require('qrcode-terminal');
 const QRCode = require('qrcode');
 const pino = require('pino');
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const cors = require('cors');
+
+function loadEnvApiKey() {
+    if (process.env.OPENWA_API_KEY) return process.env.OPENWA_API_KEY.trim();
+    try {
+        const envPath = path.join(__dirname, '..', '.env');
+        if (fs.existsSync(envPath)) {
+            const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || trimmed.startsWith('#')) continue;
+                const idx = trimmed.indexOf('=');
+                if (idx !== -1 && trimmed.slice(0, idx).trim() === 'OPENWA_API_KEY') {
+                    return trimmed.slice(idx + 1).trim();
+                }
+            }
+        }
+    } catch (_) {}
+    return '';
+}
+
+const GATEWAY_API_KEY = loadEnvApiKey();
+
+function isLoopbackDirect(req) {
+    if (req.header('cf-connecting-ip') || req.header('x-forwarded-for')) {
+        return false;
+    }
+    const ip = req.socket?.remoteAddress || '';
+    return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function timingSafeMatch(a, b) {
+    const bufA = Buffer.from(String(a));
+    const bufB = Buffer.from(String(b));
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function requireGatewayAuth(req, res, next) {
+    if (GATEWAY_API_KEY) {
+        const provided = req.header('x-api-key') || '';
+        if (timingSafeMatch(provided, GATEWAY_API_KEY)) {
+            return next();
+        }
+        return res.status(401).json({
+            status: 'error',
+            message: 'Unauthorized: X-API-Key tidak valid atau tidak disertakan.'
+        });
+    }
+
+    // Fail-closed: jika OPENWA_API_KEY belum disetel, hanya izinkan akses lokal langsung (bukan tunnel)
+    if (isLoopbackDirect(req)) {
+        return next();
+    }
+    return res.status(401).json({
+        status: 'error',
+        message: 'Unauthorized: OPENWA_API_KEY wajib dikonfigurasi untuk akses publik/tunnel.'
+    });
+}
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use('/api', requireGatewayAuth);
 
 const PORT = process.env.PORT || 2785;
 const AUTH_DIR = path.join(__dirname, 'auth_info_baileys');
@@ -95,8 +156,11 @@ async function startWhatsApp() {
     }
 }
 
-// 1. Dashboard Web Status & QR Code (http://localhost:2785)
+// 1. Dashboard Web Status & QR Code (http://localhost:2785) — hanya untuk akses lokal langsung
 app.get('/', (req, res) => {
+    if (!isLoopbackDirect(req)) {
+        return res.status(403).send('Forbidden: Dashboard QR hanya dapat diakses secara lokal di localhost.');
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     const isConnected = connectionStatus === 'CONNECTED';
 

@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
         'lifetime' => 0,
         'path' => '/',
         'domain' => '',
-        'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
@@ -76,8 +76,6 @@ $logged_user = $_SESSION['user'] ?? null;
                 <ul class="dock-menu-list">
                     <li><a href="#hero" class="dock-link active">Ikhtisar</a></li>
                     <li><a href="#workflow" class="dock-link">Alur Kerja</a></li>
-                    <li><a href="#features" class="dock-link">Kemampuan</a></li>
-                    <li><a href="#faq" class="dock-link">FAQ</a></li>
                 </ul>
             </nav>
 
@@ -124,8 +122,12 @@ $logged_user = $_SESSION['user'] ?? null;
             <ul class="mobile-drawer-list">
                 <li><a href="#hero" class="mobile-drawer-link">Ikhtisar</a></li>
                 <li><a href="#workflow" class="mobile-drawer-link">Alur Kerja</a></li>
-                <li><a href="#features" class="mobile-drawer-link">Kemampuan</a></li>
-                <li><a href="#faq" class="mobile-drawer-link">FAQ</a></li>
+                <?php if ($is_logged_in): ?>
+                    <li><a href="dashboard.php" class="mobile-drawer-link">Buka Dashboard</a></li>
+                <?php else: ?>
+                    <li><a href="login.php" class="mobile-drawer-link">Masuk</a></li>
+                    <li><a href="login.php?tab=register" class="mobile-drawer-link">Daftar Akun</a></li>
+                <?php endif; ?>
             </ul>
         </nav>
     </div>
@@ -364,215 +366,6 @@ $logged_user = $_SESSION['user'] ?? null;
             </div>
         </section>
 
-        <!-- Kemampuan utama section -->
-        <section class="section-bento-features" id="features" aria-labelledby="features-title">
-            <div class="site-container">
-                <div class="section-header-block">
-                    <h2 id="features-title" class="apple-section-title">Semua yang Anda butuhkan untuk kelancaran studi</h2>
-                    <p class="apple-section-desc">Tata letak ringkas yang memudahkan Anda membaca tenggat dan memindahkan tugas tanpa terganggu ornamen yang tidak perlu.</p>
-                </div>
-
-                <div class="apple-bento-grid">
-                    
-                    <!-- Bento 1: Hero Large Feature (Span 2 col) -->
-                    <?php
-                    renderFeatureCard([
-                        'icon' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>',
-                        'title' => 'Kanban 4 Pilar yang Menghilangkan Kebingungan',
-                        'desc' => 'Struktur alur empat kolom: Rencana, Sedang Berjalan, Selesai, dan Mendekati Batas Waktu. Membantu Anda fokus pada satu hal tanpa stres berlebihan.',
-                        'tag' => 'Alur Kerja Visual',
-                        'tag_class' => 'tag-primary',
-                        'col_span' => 'bento-span-2',
-                        'variant' => 'hero',
-                        'visual_html' => '
-                            <div class="bento-mini-kanban">
-                                <div class="b-col"><span class="b-head">Rencana (2)</span><div class="b-card">Basis Data</div></div>
-                                <div class="b-col active-col"><span class="b-head">Sedang Jalan (1)</span><div class="b-card">Jaringan Komputer</div></div>
-                                <div class="b-col"><span class="b-head">Selesai (1)</span><div class="b-card">Struktur Data</div></div>
-                            </div>
-                        '
-                    ]);
-
-                    // Bento 2: Countdown & Urgent Alert (Medium)
-                    renderFeatureCard([
-                        'icon' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
-                        'title' => 'Hitung Mundur Presisi & Peringatan < 24 Jam',
-                        'desc' => 'Perhitungan otomatis hingga ke detik. Penanda rose aksen lembut aktif saat batas waktu pengumpulan tersisa kurang dari 24 jam.',
-                        'tag' => 'Ketepatan Waktu',
-                        'tag_class' => 'tag-warning',
-                        'col_span' => 'bento-span-1',
-                        'variant' => 'medium',
-                        'visual_html' => '
-                            <div class="bento-pill-preview">
-                                <span class="due-badge-rose">Kritis: Sisa 03 Jam 42 Menit</span>
-                            </div>
-                        '
-                    ]);
-
-                    // Bento 3: LMS Direct Launcher (Medium)
-                    renderFeatureCard([
-                        'icon' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>',
-                        'title' => 'Pintasan Sekali Klik ke Portal Perkuliahan',
-                        'desc' => 'Simpan tautan tugas langsung ke Classroom, Moodle, atau Teams kampus. Kumpulkan tugas tanpa mencari link di riwayat browser.',
-                        'tag' => 'Integrasi Kampus',
-                        'tag_class' => 'tag-accent',
-                        'col_span' => 'bento-span-1',
-                        'variant' => 'medium',
-                        'visual_html' => '
-                            <div class="bento-lms-row">
-                                <span class="lms-chip">Google Classroom</span>
-                                <span class="lms-chip">Moodle E-Learning</span>
-                            </div>
-                        '
-                    ]);
-
-                    // Bento 4: Academic Calendar (Compact)
-                    renderFeatureCard([
-                        'icon' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>',
-                        'title' => 'Pemetaan Tanggal Ujian & Praktikum',
-                        'desc' => 'Visualisasi kalender akademik untuk mendeteksi tanggal padat sebelum tugas menumpuk bersamaan.',
-                        'tag' => 'Jadwal Bulanan',
-                        'tag_class' => 'tag-primary',
-                        'col_span' => 'bento-span-1',
-                        'variant' => 'compact'
-                    ]);
-
-                    // Bento 5: Study Load Analytics (Compact)
-                    renderFeatureCard([
-                        'icon' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>',
-                        'title' => 'Analisis Rasio Beban Semester',
-                        'desc' => 'Distribusi persentase ketuntasan per mata kuliah untuk mengukur keseimbangan waktu belajar Anda.',
-                        'tag' => 'Statistik Studi',
-                        'tag_class' => 'tag-success',
-                        'col_span' => 'bento-span-1',
-                        'variant' => 'compact'
-                    ]);
-
-                    // Bento 6: WCAG AA & Ergonomics (Span 2 / Wide)
-                    renderFeatureCard([
-                        'icon' => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg>',
-                        'title' => 'Standar Aksesibilitas WCAG 2.1 AA & Navigasi Keyboard Penuh',
-                        'desc' => 'Didesain nyaman untuk mata saat belajar larut malam. Didukung screen reader live announcer, kontras teks teruji, dan navigasi ramah keyboard.',
-                        'tag' => 'Standar Web & Ergonomi',
-                        'tag_class' => 'tag-accent',
-                        'col_span' => 'bento-span-2',
-                        'variant' => 'wide',
-                        'visual_html' => '
-                            <div class="bento-keys-row">
-                                <span class="apple-keycap">Tab</span>
-                                <span class="apple-keycap">Enter</span>
-                                <span class="apple-keycap">Esc</span>
-                                <span class="apple-keycap">Alt + D</span>
-                            </div>
-                        '
-                    ]);
-                    ?>
-                </div>
-            </div>
-        </section>
-
-        <!-- FAQ section -->
-        <section class="section-apple-faq" id="faq" aria-labelledby="faq-title">
-            <div class="site-container">
-                <div class="faq-container-split">
-                    <div class="faq-left-column">
-                        <h2 id="faq-title" class="apple-section-title">Hal yang kerap ditanyakan mahasiswa</h2>
-                        <p class="apple-section-desc">Punya pertanyaan seputar privasi data, biaya, atau integrasi TaskTrack? Temukan rangkuman jawabannya di sini.</p>
-                        
-                        <div class="faq-contact-card">
-                            <div class="contact-card-icon">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
-                                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                                </svg>
-                            </div>
-                            <div class="contact-card-text">
-                                <strong>Ingin langsung mencoba?</strong>
-                                <p>Jelajahi seluruh fitur interaktif langsung di dashboard demo tanpa perlu login.</p>
-                                <a href="dashboard.php" class="contact-link">Buka Dashboard Demo</a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="faq-right-column">
-                        <details class="apple-faq-item" open>
-                            <summary class="faq-summary">
-                                <span>Apakah data tugas saya tetap tersimpan jika peramban ditutup?</span>
-                                <span class="faq-chevron-icon" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                                </span>
-                            </summary>
-                            <div class="faq-body">
-                                <p>Ya. TaskTrack menyimpan seluruh data tugas pada penyimpanan lokal peramban (LocalStorage) sehingga data Anda tetap utuh saat halaman ditutup atau komputer dimatikan. Jika basis data MySQL aktif, data juga tersinkronisasi secara aman ke server.</p>
-                            </div>
-                        </details>
-
-                        <details class="apple-faq-item">
-                            <summary class="faq-summary">
-                                <span>Apakah ada biaya berlangganan atau batasan jumlah tugas?</span>
-                                <span class="faq-chevron-icon" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                                </span>
-                            </summary>
-                            <div class="faq-body">
-                                <p>TaskTrack 100% gratis untuk seluruh mahasiswa. Tidak ada biaya langganan berbayar, tidak ada iklan pihak ketiga, dan tidak ada batasan kuota jumlah kartu tugas yang dapat Anda tambahkan.</p>
-                            </div>
-                        </details>
-
-                        <details class="apple-faq-item">
-                            <summary class="faq-summary">
-                                <span>Apakah saya bisa langsung mencoba tanpa mendaftar akun?</span>
-                                <span class="faq-chevron-icon" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                                </span>
-                            </summary>
-                            <div class="faq-body">
-                                <p>Bisa! Anda dapat langsung membuka Dashboard Demo untuk mengeksplorasi pembuatan tugas, pemindahan kolom Kanban, dan penghitungan tenggat tanpa registrasi akun terlebih dahulu.</p>
-                            </div>
-                        </details>
-
-                        <details class="apple-faq-item">
-                            <summary class="faq-summary">
-                                <span>Bagaimana integrasi dengan Google Classroom dan Moodle bekerja?</span>
-                                <span class="faq-chevron-icon" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                                </span>
-                            </summary>
-                            <div class="faq-body">
-                                <p>Anda cukup menempelkan tautan tugas LMS pada kolom saat input kartu. Kartu tugas akan memunculkan tombol pintasan cepat sekali klik yang langsung membuka portal pengumpulan tugas kampus Anda di tab baru.</p>
-                            </div>
-                        </details>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- CTA section -->
-        <section class="section-studio-cta">
-            <div class="site-container">
-                <div class="studio-cta-card">
-                    <div class="cta-inner-content">
-                        <span class="cta-kicker">Mulai Sekarang</span>
-                        <h2 class="cta-heading">Rapikan semester Anda dalam hitungan menit</h2>
-                        <p class="cta-subtext">Bebaskan pikiran dari cemas deadline. Mulai petakan tugas kuliah Anda hari ini secara gratis langsung melalui peramban.</p>
-                        <div class="cta-actions-cluster">
-                            <a href="login.php?tab=register" class="btn-apple-hero-primary">
-                                <span>Daftar Akun Baru Sekarang</span>
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <line x1="5" y1="12" x2="19" y2="12"></line>
-                                    <polyline points="12 5 19 12 12 19"></polyline>
-                                </svg>
-                            </a>
-                            <a href="dashboard.php" class="btn-apple-hero-translucent">
-                                <span>Buka Versi Demo</span>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
     </main>
 
     <!-- Footer -->
@@ -598,8 +391,6 @@ $logged_user = $_SESSION['user'] ?? null;
                         <ul class="footer-link-list">
                             <li><a href="#hero">Ikhtisar Utama</a></li>
                             <li><a href="#workflow">Alur Kerja</a></li>
-                            <li><a href="#features">Kemampuan Studio</a></li>
-                            <li><a href="#faq">Pertanyaan Umum</a></li>
                         </ul>
                     </div>
                     <div class="footer-col">
@@ -624,9 +415,6 @@ $logged_user = $_SESSION['user'] ?? null;
             <div class="footer-bottom-bar">
                 <div class="footer-copy">
                     &copy; <?= date('Y') ?> <?= $app_name ?>. Dirancang khusus untuk mahasiswa Indonesia.
-                </div>
-                <div class="footer-meta-shortcut">
-                    Tekan <kbd class="apple-keycap-small">Alt</kbd> + <kbd class="apple-keycap-small">D</kbd> untuk akses cepat ke Dashboard
                 </div>
             </div>
         </div>
