@@ -264,13 +264,19 @@ function buildTaskTelegramReminderMessage(array $task, string $displayName): str
     $countdownText = 'Harap periksa batas waktu di dashboard.';
 
     if (!empty($dueDate)) {
-        $timestamp = strtotime($dueDate . ' 23:59:59');
+        $dueNorm = trim((string)$dueDate);
+        if (strlen($dueNorm) === 10 || substr($dueNorm, 11, 8) === '00:00:00') {
+            $dueNorm = substr($dueNorm, 0, 10) . ' 23:59:00';
+        } else {
+            $dueNorm = str_replace('T', ' ', $dueNorm);
+        }
+        $timestamp = strtotime($dueNorm);
         $now = time();
         $diff = $timestamp - $now;
 
         $indoMonths = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         $m = (int)date('n', $timestamp);
-        $dueFormatted = date('d', $timestamp) . ' ' . $indoMonths[$m] . ' ' . date('Y', $timestamp) . ' (23:59 WIB)';
+        $dueFormatted = date('d', $timestamp) . ' ' . $indoMonths[$m] . ' ' . date('Y', $timestamp) . ' (' . date('H:i', $timestamp) . ' WITA)';
 
         if ($diff <= 0) {
             $countdownText = '⚠️ <b>STATUS: SUDAH MELEWATI TENGGAT WAKTU (TERLAMBAT)!</b>';

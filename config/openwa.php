@@ -410,14 +410,20 @@ function buildTaskReminderMessage(array $task, string $userName, bool $isGroup =
     $countdownText = 'Segera';
 
     if (!empty($dueDate)) {
-        $ts = strtotime($dueDate);
+        $dueNorm = trim((string)$dueDate);
+        if (strlen($dueNorm) === 10 || substr($dueNorm, 11, 8) === '00:00:00') {
+            $dueNorm = substr($dueNorm, 0, 10) . ' 23:59:00';
+        } else {
+            $dueNorm = str_replace('T', ' ', $dueNorm);
+        }
+        $ts = strtotime($dueNorm);
         if ($ts !== false) {
-            $deadlineFormatted = date('d M Y', $ts);
+            $deadlineFormatted = date('d M Y, H:i', $ts);
             $diff = $ts - time();
             if ($diff <= 0) {
                 $countdownText = '⚠️ SUDAH LEWAT TENGGAT';
             } elseif ($diff < 86400) {
-                $hours = max(1, (int)round($diff / 3600));
+                $hours = max(1, (int)floor($diff / 3600));
                 $countdownText = "🔥 SISA {$hours} JAM LAGI";
             } else {
                 $days = (int)round($diff / 86400);

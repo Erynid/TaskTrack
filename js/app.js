@@ -96,6 +96,24 @@ async function triggerAutoReminders() {
     } catch (e) {
         // Background fail-safe
     }
+
+    // 3. Cek & Kirim Pengingat Otomatis via Discord Webhook
+    try {
+        const resDc = await fetch('api/discord.php?action=check_due_reminders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': getCsrfToken()
+            }
+        });
+        const dataDc = await resDc.json();
+        if (dataDc.status === 'success' && dataDc.data?.sent_count > 0) {
+            console.log(`[TaskTrack Auto-Discord] ${dataDc.data.sent_count} pengingat tugas otomatis dikirim ke Discord.`);
+        }
+    } catch (e) {
+        // Background fail-safe
+    }
 }
 
 let tasks = loadTasks();
@@ -105,8 +123,17 @@ let filterState = {
     sort: 'deadline-asc'
 };
 
+function normalizeDeadlineLocal(raw) {
+    if (!raw) return '';
+    const str = String(raw).trim();
+    if (str.length === 10 || str.endsWith('00:00:00')) {
+        return str.slice(0, 10) + 'T23:59';
+    }
+    return str.replace(' ', 'T').slice(0, 16);
+}
+
 function normalizeTaskFromApi(apiTask) {
-    let deadline = apiTask.due_date || apiTask.deadline || '';
+    let deadline = normalizeDeadlineLocal(apiTask.due_date || apiTask.deadline || '');
     let status = apiTask.status || 'todo';
     if (status === 'in_progress') status = 'inprogress';
 
@@ -318,7 +345,8 @@ function safeUrl(url) {
 function formatDeadline(deadlineStr, status) {
     if (!deadlineStr) return { dateStr: 'Belum ditentukan', timeStr: 'Segera', isOverdue: false };
 
-    const deadline = new Date(deadlineStr);
+    const normalizedStr = normalizeDeadlineLocal(deadlineStr);
+    const deadline = new Date(normalizedStr);
     const now = new Date();
     const diffMs = deadline - now;
     const diffHours = diffMs / (1000 * 60 * 60);
@@ -1460,12 +1488,12 @@ function updateDashboard() {
             urgentContainer.innerHTML = topUrgentList.map(t => {
                 const time = formatDeadline(t.deadline, t.status);
                 return `
-                    <div style="background: var(--input-bg); border: 1px solid var(--border-subtle); padding: 0.85rem 1rem; border-radius: 8px; border-left: 3px solid #f87171; display: flex; justify-content: space-between; align-items: center;">
-                        <div>
-                            <strong style="color: var(--text-main); font-size: 0.875rem;">${escapeHtml(t.title)}</strong>
+                    <div class="urgent-task-row" style="background: var(--input-bg); border: 1px solid var(--border-subtle); padding: 0.85rem 1rem; border-radius: 8px; border-left: 3px solid #f87171; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <div style="min-width: 0; flex: 1 1 180px;">
+                            <strong style="color: var(--text-main); font-size: 0.875rem; word-break: break-word;">${escapeHtml(t.title)}</strong>
                             <span class="urgent-task-subtitle" style="display: block; font-size: 0.775rem;">${time.timeStr} | ${escapeHtml(t.course)}</span>
                         </div>
-                        <button type="button" class="btn-new-task" style="padding: 0.35rem 0.8rem; font-size: 0.75rem;" onclick="window.openDetailDirect('${t.id}')">
+                        <button type="button" class="btn-apple-prominent" style="padding: 0.4rem 0.9rem; font-size: 0.78rem; flex-shrink: 0; white-space: nowrap;" onclick="window.openDetailDirect('${t.id}')">
                             Rincian
                         </button>
                     </div>
@@ -2339,6 +2367,39 @@ function initApp() {
         });
     }
 
+    const sendDiscordFromDetailBtn = document.getElementById('btn-send-discord-from-detail');
+    if (sendDiscordFromDetailBtn) {
+        sendDiscordFromDetailBtn.addEventListener('click', async () => {
+            const id = activeDetailTaskId;
+            if (!id) return;
+            const originalHtml = sendDiscordFromDetailBtn.innerHTML;
+            sendDiscordFromDetailBtn.innerHTML = '<span>Mengirim...</span>';
+            sendDiscordFromDetailBtn.disabled = true;
+            try {
+                const res = await fetch('api/discord.php?action=send_reminder', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({ task_id: id })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message || 'Pengingat Discord berhasil dikirim!', 'success');
+                } else {
+                    showToast(data.message || 'Gagal mengirim ke Discord.', 'warning');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi Discord Webhook API.', 'danger');
+            } finally {
+                sendDiscordFromDetailBtn.innerHTML = originalHtml;
+                sendDiscordFromDetailBtn.disabled = false;
+            }
+        });
+    }
+
     const sendWaFromDetailBtn = document.getElementById('btn-send-wa-from-detail');
     if (sendWaFromDetailBtn) {
         sendWaFromDetailBtn.addEventListener('click', async () => {
@@ -2434,6 +2495,7 @@ function initApp() {
             if (typeof settingsModal.showModal === 'function') settingsModal.showModal();
             else settingsModal.setAttribute('open', '');
             loadTelegramSettings();
+            loadDiscordSettings();
             loadWhatsAppSettings();
         }
     }
@@ -2531,7 +2593,7 @@ function initApp() {
     function startGatewayPolling() {
         stopGatewayPolling();
         checkGatewayStatus();
-        gatewayPollTimer = setInterval(checkGatewayStatus, 3500);
+        gatewayPollTimer = setInterval(checkGatewayStatus, 10000);
     }
 
     function stopGatewayPolling() {
@@ -2667,41 +2729,38 @@ function initApp() {
     }
 
     // =========================================================================
-    // Multi-Channel Notification Switcher (Telegram vs WhatsApp)
+    // Multi-Channel Notification Switcher (Telegram vs Discord vs WhatsApp)
     // =========================================================================
     const tabChannelTelegram = document.getElementById('tab-channel-telegram');
+    const tabChannelDiscord = document.getElementById('tab-channel-discord');
     const tabChannelWhatsapp = document.getElementById('tab-channel-whatsapp');
     const panelChannelTelegram = document.getElementById('panel-channel-telegram');
+    const panelChannelDiscord = document.getElementById('panel-channel-discord');
     const panelChannelWhatsapp = document.getElementById('panel-channel-whatsapp');
 
     function switchNotifChannel(channel) {
-        if (channel === 'telegram') {
-            if (tabChannelTelegram) {
-                tabChannelTelegram.classList.add('active');
-                tabChannelTelegram.setAttribute('aria-selected', 'true');
+        const tabs = [
+            { name: 'telegram', tab: tabChannelTelegram, panel: panelChannelTelegram },
+            { name: 'discord', tab: tabChannelDiscord, panel: panelChannelDiscord },
+            { name: 'whatsapp', tab: tabChannelWhatsapp, panel: panelChannelWhatsapp }
+        ];
+        tabs.forEach(item => {
+            const isActive = item.name === channel;
+            if (item.tab) {
+                item.tab.classList.toggle('active', isActive);
+                item.tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
             }
-            if (tabChannelWhatsapp) {
-                tabChannelWhatsapp.classList.remove('active');
-                tabChannelWhatsapp.setAttribute('aria-selected', 'false');
+            if (item.panel) {
+                item.panel.style.display = isActive ? 'flex' : 'none';
             }
-            if (panelChannelTelegram) panelChannelTelegram.style.display = 'flex';
-            if (panelChannelWhatsapp) panelChannelWhatsapp.style.display = 'none';
-        } else {
-            if (tabChannelWhatsapp) {
-                tabChannelWhatsapp.classList.add('active');
-                tabChannelWhatsapp.setAttribute('aria-selected', 'true');
-            }
-            if (tabChannelTelegram) {
-                tabChannelTelegram.classList.remove('active');
-                tabChannelTelegram.setAttribute('aria-selected', 'false');
-            }
-            if (panelChannelWhatsapp) panelChannelWhatsapp.style.display = 'flex';
-            if (panelChannelTelegram) panelChannelTelegram.style.display = 'none';
-        }
+        });
     }
 
     if (tabChannelTelegram) {
         tabChannelTelegram.addEventListener('click', () => switchNotifChannel('telegram'));
+    }
+    if (tabChannelDiscord) {
+        tabChannelDiscord.addEventListener('click', () => switchNotifChannel('discord'));
     }
     if (tabChannelWhatsapp) {
         tabChannelWhatsapp.addEventListener('click', () => switchNotifChannel('whatsapp'));
@@ -2854,6 +2913,127 @@ function initApp() {
             } finally {
                 tgTestBtn.disabled = false;
                 tgTestBtn.innerHTML = originalHtml;
+            }
+        });
+    }
+
+    // =========================================================================
+    // Discord Webhook Notification Handler (Publik / Seluruh Pengguna)
+    // =========================================================================
+    const discordWebhookInput = document.getElementById('discord-webhook-url');
+    const discordCheckEnable = document.getElementById('check-enable-discord');
+    const discordSaveBtn = document.getElementById('btn-save-discord');
+    const discordTestBtn = document.getElementById('btn-test-discord');
+    const discordStatusAlert = document.getElementById('discord-status-alert');
+
+    function showDiscordAlert(message, type = 'info') {
+        if (!discordStatusAlert) return;
+        discordStatusAlert.style.display = 'block';
+        if (type === 'success') {
+            discordStatusAlert.style.background = 'rgba(88, 101, 242, 0.14)';
+            discordStatusAlert.style.border = '1px solid rgba(88, 101, 242, 0.4)';
+            discordStatusAlert.style.color = '#a5b4fc';
+            discordStatusAlert.innerHTML = `<div><strong>✓ Berhasil:</strong> ${escapeHtml(message)}</div>`;
+        } else if (type === 'warning') {
+            discordStatusAlert.style.background = 'rgba(245, 158, 11, 0.12)';
+            discordStatusAlert.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+            discordStatusAlert.style.color = '#fbbf24';
+            discordStatusAlert.innerHTML = `<div><strong>⚠ Perhatian:</strong> ${escapeHtml(message)}</div>`;
+        } else {
+            discordStatusAlert.style.background = 'rgba(239, 68, 68, 0.12)';
+            discordStatusAlert.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+            discordStatusAlert.style.color = '#f87171';
+            discordStatusAlert.innerHTML = `<div><strong>✕ Gagal:</strong> ${escapeHtml(message)}</div>`;
+        }
+    }
+
+    async function loadDiscordSettings() {
+        try {
+            const res = await fetch('api/discord.php?action=get_settings');
+            const data = await res.json();
+            if (data.status === 'success' && data.data) {
+                if (discordWebhookInput) discordWebhookInput.value = data.data.discord_webhook_url || '';
+                if (discordCheckEnable) discordCheckEnable.checked = !!data.data.discord_notification_enabled;
+                if (data.data.discord_webhook_url && discordStatusAlert) {
+                    showDiscordAlert('Webhook Discord terhubung & siap menerima pengingat.', 'success');
+                }
+            }
+        } catch (err) {
+            console.warn('Gagal memuat pengaturan Discord:', err);
+        }
+    }
+
+    if (discordSaveBtn) {
+        discordSaveBtn.addEventListener('click', async () => {
+            const webhookUrl = discordWebhookInput ? discordWebhookInput.value.trim() : '';
+            const enabled = discordCheckEnable ? discordCheckEnable.checked : true;
+
+            const originalHtml = discordSaveBtn.innerHTML;
+            discordSaveBtn.disabled = true;
+            discordSaveBtn.innerHTML = '<span>Menyimpan...</span>';
+
+            try {
+                const res = await fetch('api/discord.php?action=save_settings', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({
+                        discord_webhook_url: webhookUrl,
+                        discord_notification_enabled: enabled
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message || 'Pengaturan Discord disimpan!', 'success');
+                    showDiscordAlert(data.message || 'Pengaturan Discord disimpan!', 'success');
+                } else {
+                    showToast(data.message || 'Gagal menyimpan pengaturan Discord.', 'warning');
+                    showDiscordAlert(data.message || 'Gagal menyimpan pengaturan Discord.', 'warning');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi server.', 'danger');
+                showDiscordAlert('Gagal menghubungi server.', 'danger');
+            } finally {
+                discordSaveBtn.disabled = false;
+                discordSaveBtn.innerHTML = originalHtml;
+            }
+        });
+    }
+
+    if (discordTestBtn) {
+        discordTestBtn.addEventListener('click', async () => {
+            const webhookUrl = discordWebhookInput ? discordWebhookInput.value.trim() : '';
+            const originalHtml = discordTestBtn.innerHTML;
+            discordTestBtn.disabled = true;
+            discordTestBtn.innerHTML = '<span>Mengirim...</span>';
+
+            try {
+                const res = await fetch('api/discord.php?action=send_test', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': getCsrfToken()
+                    },
+                    body: JSON.stringify({ discord_webhook_url: webhookUrl })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast(data.message || 'Pesan uji coba terkirim ke Discord!', 'success');
+                    showDiscordAlert(data.message || 'Pesan uji coba terkirim ke Discord!', 'success');
+                } else {
+                    showToast(data.message || 'Gagal mengirim pesan uji coba.', 'warning');
+                    showDiscordAlert(data.message || 'Gagal mengirim pesan uji coba.', 'warning');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi Discord Webhook API.', 'danger');
+                showDiscordAlert('Gagal menghubungi Discord Webhook API.', 'danger');
+            } finally {
+                discordTestBtn.disabled = false;
+                discordTestBtn.innerHTML = originalHtml;
             }
         });
     }

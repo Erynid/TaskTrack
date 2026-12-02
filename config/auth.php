@@ -14,9 +14,11 @@ if (!function_exists('initSecureSession')) {
             session_save_path(sys_get_temp_dir());
         }
         if (session_status() === PHP_SESSION_NONE) {
-            $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+            $sessionLifetime = 60 * 60 * 24 * 30; // 30 hari
+            @ini_set('session.gc_maxlifetime', (string)$sessionLifetime);
+            $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
             session_set_cookie_params([
-                'lifetime' => 0,
+                'lifetime' => $sessionLifetime,
                 'path' => '/',
                 'domain' => '',
                 'secure' => $isHttps, // false pada localhost HTTP, true pada HTTPS produksi

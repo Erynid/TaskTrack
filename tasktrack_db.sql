@@ -84,7 +84,7 @@ CREATE TABLE `tasks` (
   `description` text,
   `status` enum('todo','in_progress','done') DEFAULT 'todo',
   `priority` enum('low','medium','high') DEFAULT 'medium',
-  `due_date` date DEFAULT NULL,
+  `due_date` datetime DEFAULT NULL,
   `last_wa_reminder_at` timestamp NULL DEFAULT NULL,
   `last_telegram_reminder_at` timestamp NULL DEFAULT NULL,
   `lms_url` text,

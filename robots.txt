@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /index
+Allow: /login
+
+Disallow: /api/
+Disallow: /auth/
+Disallow: /config/
+Disallow: /models/
+Disallow: /components/
+Disallow: /dashboard
+
+Sitemap: https://tasktrack.my.id/sitemap.xml

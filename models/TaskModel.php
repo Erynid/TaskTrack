@@ -13,6 +13,53 @@ class TaskModel
     public function __construct()
     {
         $this->db = Database::getInstance();
+        $this->ensureDueDateTimeSchema();
+    }
+
+    /**
+     * Pastikan kolom due_date bertipe DATETIME agar jam & menit tenggat tersimpan akurat
+     */
+    private function ensureDueDateTimeSchema(): void
+    {
+        static $checked = false;
+        if ($checked) return;
+
+        try {
+            $colType = $this->db->query("
+                SELECT DATA_TYPE
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'tasks'
+                  AND COLUMN_NAME = 'due_date'
+            ")->fetchColumn();
+
+            if ($colType && strtolower((string)$colType) === 'date') {
+                $this->db->exec("ALTER TABLE tasks MODIFY COLUMN due_date DATETIME NULL");
+            }
+            $checked = true;
+        } catch (Throwable $e) {
+            error_log('[TaskModel due_date schema check] ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Normalisasi input tanggal/jam (YYYY-MM-DDTHH:MM atau YYYY-MM-DD) ke format MySQL DATETIME
+     */
+    private function normalizeDueDateTime(string $raw): string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return date('Y-m-d', strtotime('+3 days')) . ' 23:59:00';
+        }
+        if (strlen($raw) === 10) {
+            return $raw . ' 23:59:00';
+        }
+        $normalized = str_replace('T', ' ', $raw);
+        $ts = strtotime($normalized);
+        if ($ts !== false) {
+            return date('Y-m-d H:i:s', $ts);
+        }
+        return $normalized;
     }
 
     /**
@@ -212,12 +259,7 @@ class TaskModel
         $priority = strtolower(trim((string)($data['priority'] ?? 'medium')));
         if (!in_array($priority, ['low', 'medium', 'high'])) $priority = 'medium';
 
-        $dueDate = trim((string)($data['due_date'] ?? ''));
-        if ($dueDate === '') $dueDate = date('Y-m-d', strtotime('+3 days'));
-        // Normalisasi jika berformat datetime ISO
-        if (strpos($dueDate, 'T') !== false) {
-            $dueDate = explode('T', $dueDate)[0];
-        }
+        $dueDate = $this->normalizeDueDateTime((string)($data['due_date'] ?? ''));
 
         $categoryId = isset($data['category_id']) && $data['category_id'] !== '' ? (int)$data['category_id'] : null;
         $lmsUrl = trim((string)($data['lms_url'] ?? ''));
@@ -312,11 +354,7 @@ class TaskModel
 
         $dueDate = $existing['due_date'];
         if (!empty($data['due_date'])) {
-            $d = trim((string)$data['due_date']);
-            if (strpos($d, 'T') !== false) {
-                $d = explode('T', $d)[0];
-            }
-            $dueDate = $d;
+            $dueDate = $this->normalizeDueDateTime((string)$data['due_date']);
         }
 
         $categoryId = isset($data['category_id']) && $data['category_id'] !== '' ? (int)$data['category_id'] : $existing['category_id'];

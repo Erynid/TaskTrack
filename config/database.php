@@ -11,6 +11,10 @@ class Database
 
     private function __construct()
     {
+        if (date_default_timezone_get() !== 'Asia/Makassar') {
+            date_default_timezone_set('Asia/Makassar');
+        }
+
         $env = [];
         // Load variabel .env jika belum di-load oleh sistem
         if (file_exists(__DIR__ . '/../.env')) {
@@ -46,6 +50,7 @@ class Database
 
         try {
             $this->conn = new PDO($dsn, $user, $pass, $options);
+            $this->conn->exec("SET time_zone = '+08:00'");
         } catch (PDOException $e) {
             error_log('[TaskTrack Database Connection Error] ' . $e->getMessage());
             if (!headers_sent()) {

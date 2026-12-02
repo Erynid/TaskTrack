@@ -3,8 +3,9 @@ if (!is_writable(session_save_path())) {
     session_save_path(sys_get_temp_dir());
 }
 if (session_status() === PHP_SESSION_NONE) {
+    @ini_set('session.gc_maxlifetime', '2592000');
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => 2592000,
         'path' => '/',
         'domain' => '',
         'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
@@ -87,7 +88,14 @@ try {
         $st = $t['status'];
         if ($st === 'in_progress') $st = 'inprogress';
 
-        $deadlineStr = $t['due_date'] ? $t['due_date'] . 'T23:59' : '';
+        $rawDue = $t['due_date'] ?? '';
+        if (!$rawDue) {
+            $deadlineStr = '';
+        } elseif (strlen($rawDue) === 10 || substr($rawDue, 11, 8) === '00:00:00') {
+            $deadlineStr = substr($rawDue, 0, 10) . 'T23:59';
+        } else {
+            $deadlineStr = str_replace(' ', 'T', substr($rawDue, 0, 16));
+        }
         $isOverdue = false;
         if (!empty($deadlineStr) && $st !== 'done') {
             $diff = strtotime($deadlineStr) - time();
@@ -143,7 +151,7 @@ try {
     <link
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=<?= time() ?>">
+    <link rel="stylesheet" href="css/style.css?v=<?= @filemtime(__DIR__ . '/css/style.css') ?: '1' ?>">
     <script>
         (function () {
             try {
@@ -696,7 +704,7 @@ try {
                         <div class="ronova-grid-corner" id="ronova-corner-widget" aria-label="Karakter Tema Ronova">
                             <div class="ronova-corner-inner">
                                 <div class="ronova-face-frame">
-                                    <img src="assets/images/ronova-face.jpg?v=<?= time() ?>"
+                                    <img src="assets/images/ronova-face.jpg?v=<?= @filemtime(__DIR__ . '/assets/images/ronova-face.jpg') ?: '1' ?>"
                                         alt="Ronova (Genshin Impact)" class="ronova-face-img" width="140" height="130" loading="lazy">
                                     <div class="ronova-face-vignette"></div>
                                     <div class="ronova-face-shimmer"></div>
@@ -1068,6 +1076,14 @@ try {
                     </svg>
                     <span>Kirim Telegram</span>
                 </button>
+                <button type="button" id="btn-send-discord-from-detail" class="btn-apple-control"
+                    style="color: #818cf8; border-color: rgba(88, 101, 242, 0.4); display: inline-flex; align-items: center; gap: 0.35rem;"
+                    title="Kirim pengingat tugas ini ke Discord Webhook">
+                    <svg class="icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09c-.01-.02-.04-.03-.07-.03c-1.5.26-2.93.71-4.27 1.33c-.01 0-.02.01-.03.02c-2.72 4.07-3.47 8.03-3.1 11.95c0 .02.01.04.03.05c1.8 1.32 3.53 2.12 5.24 2.65c.03.01.06 0 .07-.02c.4-.55.76-1.13 1.07-1.74c.02-.04 0-.08-.04-.09c-.57-.22-1.11-.48-1.64-.78c-.04-.02-.04-.08-.01-.11c.11-.08.22-.17.33-.25c.02-.02.05-.02.07-.01c3.44 1.57 7.15 1.57 10.55 0c.02-.01.05-.01.07.01c.11.09.22.17.33.26c.04.03.04.09-.01.11c-.52.31-1.07.56-1.64.78c-.04.01-.05.06-.04.09c.32.61.68 1.19 1.07 1.74c.03.01.06.02.09.01c1.72-.53 3.45-1.33 5.25-2.65c.02-.01.03-.03.03-.05c.44-4.53-.73-8.46-3.1-11.95c-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12c0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12c0 1.17-.83 2.12-1.89 2.12z"/>
+                    </svg>
+                    <span>Kirim Discord</span>
+                </button>
                 <?php if ($is_wa_allowed): ?>
                 <button type="button" id="btn-send-wa-from-detail" class="btn-apple-control"
                     style="color: #22c55e; border-color: rgba(34, 197, 94, 0.35); display: inline-flex; align-items: center; gap: 0.35rem;"
@@ -1221,6 +1237,13 @@ try {
                     </svg>
                     <span>Telegram</span>
                     <span class="channel-badge-recommended">Publik</span>
+                </button>
+                <button type="button" id="tab-channel-discord" class="notif-channel-btn" role="tab" aria-selected="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09c-.01-.02-.04-.03-.07-.03c-1.5.26-2.93.71-4.27 1.33c-.01 0-.02.01-.03.02c-2.72 4.07-3.47 8.03-3.1 11.95c0 .02.01.04.03.05c1.8 1.32 3.53 2.12 5.24 2.65c.03.01.06 0 .07-.02c.4-.55.76-1.13 1.07-1.74c.02-.04 0-.08-.04-.09c-.57-.22-1.11-.48-1.64-.78c-.04-.02-.04-.08-.01-.11c.11-.08.22-.17.33-.25c.02-.02.05-.02.07-.01c3.44 1.57 7.15 1.57 10.55 0c.02-.01.05-.01.07.01c.11.09.22.17.33.26c.04.03.04.09-.01.11c-.52.31-1.07.56-1.64.78c-.04.01-.05.06-.04.09c.32.61.68 1.19 1.07 1.74c.03.01.06.02.09.01c1.72-.53 3.45-1.33 5.25-2.65c.02-.01.03-.03.03-.05c.44-4.53-.73-8.46-3.1-11.95c-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12c0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12c0 1.17-.83 2.12-1.89 2.12z"/>
+                    </svg>
+                    <span>Discord</span>
+                    <span class="channel-badge-discord">Publik</span>
                 </button>
                 <button type="button" id="tab-channel-whatsapp" class="notif-channel-btn" role="tab" aria-selected="false">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1397,13 +1420,13 @@ try {
                 </div>
 
                 <!-- 4. Target 2: Grup WhatsApp -->
-                <div id="wa-group-panel" style="display: none;">
+                <div id="wa-group-panel" style="display: none; min-width: 0; max-width: 100%;">
                     <label for="select-wa-group" style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Pilih Grup WhatsApp:</label>
-                    <div style="display: flex; gap: 0.5rem;">
-                        <select id="select-wa-group" class="select-apple" style="flex: 1; height: 38px;">
+                    <div style="display: flex; gap: 0.5rem; width: 100%; min-width: 0;">
+                        <select id="select-wa-group" class="select-apple" style="flex: 1 1 0%; min-width: 0; width: 0; max-width: 100%; height: 38px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
                             <option value="">-- Memuat daftar grup WhatsApp... --</option>
                         </select>
-                        <button type="button" id="btn-refresh-groups" class="btn-apple-control" title="Muat ulang daftar grup" aria-label="Muat ulang daftar grup" style="padding: 0 0.65rem; min-width: 40px; height: 38px; justify-content: center;">
+                        <button type="button" id="btn-refresh-groups" class="btn-apple-control" title="Muat ulang daftar grup" aria-label="Muat ulang daftar grup" style="flex-shrink: 0; padding: 0 0.65rem; min-width: 40px; height: 38px; justify-content: center;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="23 4 23 10 17 10"></polyline>
                                 <polyline points="1 20 1 14 7 14"></polyline>
@@ -1468,6 +1491,49 @@ try {
                     </div>
                 </div>
                 <?php endif; ?>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- PANEL 3: NOTIFIKASI DISCORD WEBHOOK (TERSEDIA UNTUK SEMUA)   -->
+            <!-- ============================================================ -->
+            <div id="panel-channel-discord" class="settings-notif-group" style="display: none; flex-direction: column; gap: 0.85rem;">
+                <div class="tg-helper-callout" style="border-color: rgba(88, 101, 242, 0.35); background: rgba(88, 101, 242, 0.08);">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <div style="flex: 1;">
+                        <strong style="margin-bottom: 0.35rem; display: block; font-size: 0.8125rem; color: #a5b4fc;">Cara Mendapatkan Webhook URL Discord:</strong>
+                        <div style="display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.75rem; line-height: 1.45;">
+                            <div>1. Buka Server Discord Anda &rarr; pilih channel tujuan &rarr; klik ikon gerigi <strong>Edit Channel</strong>.</div>
+                            <div>2. Masuk ke menu <strong>Integrations</strong> &rarr; <strong>Webhooks</strong> &rarr; klik <strong>New Webhook</strong>.</div>
+                            <div>3. Klik <strong>Copy Webhook URL</strong> lalu tempel di bawah ini.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="discord-webhook-url" style="display: block; font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.35rem;">Discord Webhook URL:</label>
+                    <input type="url" id="discord-webhook-url" class="input-apple" placeholder="https://discord.com/api/webhooks/..." style="width: 100%; box-sizing: border-box;">
+                    <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; display: block;">Pengingat tugas otomatis &lt; 24 jam akan dikirim dalam format Rich Embed ke channel Discord ini.</span>
+                </div>
+
+                <label style="display: flex; align-items: center; gap: 0.55rem; font-size: 0.84375rem; cursor: pointer; color: var(--text-main);">
+                    <input type="checkbox" id="check-enable-discord" checked style="accent-color: #5865f2; width: 16px; height: 16px; cursor: pointer;">
+                    <span>Aktifkan notifikasi pengingat via Discord</span>
+                </label>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
+                    <button type="button" id="btn-save-discord" class="btn-apple-primary" style="height: 38px;">
+                        <span>Simpan Pengaturan</span>
+                    </button>
+                    <button type="button" id="btn-test-discord" class="btn-apple-control" style="height: 38px; justify-content: center; color: #818cf8; border-color: rgba(88, 101, 242, 0.4);">
+                        <span>Uji Coba Notifikasi</span>
+                    </button>
+                </div>
+
+                <div id="discord-status-alert" style="display: none; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.8125rem; line-height: 1.45;"></div>
             </div>
 
             <div class="settings-dialog-footer">
@@ -1582,7 +1648,7 @@ try {
     <script>
         window.SERVER_INITIAL_TASKS = <?= secureJsonEncode($user_tasks) ?>;
     </script>
-    <script type="module" src="js/app.js?v=<?= time() ?>"></script>
+    <script type="module" src="js/app.js?v=<?= @filemtime(__DIR__ . '/js/app.js') ?: '1' ?>"></script>
 
     <script>
         // Mobile sidebar toggle

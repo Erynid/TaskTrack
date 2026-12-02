@@ -3,8 +3,9 @@ if (!is_writable(session_save_path())) {
     session_save_path(sys_get_temp_dir());
 }
 if (session_status() === PHP_SESSION_NONE) {
+    @ini_set('session.gc_maxlifetime', '2592000');
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => 2592000,
         'path' => '/',
         'domain' => '',
         'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
@@ -32,10 +33,30 @@ $logged_user = $_SESSION['user'] ?? null;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TaskTrack</title>
+    <title>TaskTrack Akademik — Manajemen Tugas &amp; Pengingat Kuliah Mahasiswa</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="apple-touch-icon" href="favicon.svg">
-    <meta name="description" content="Pusat kendali visual tugas kuliah mahasiswa. Papan Kanban interaktif, hitung mundur batas waktu presisi, dan integrasi portal e-learning kampus.">
+    <link rel="canonical" href="https://tasktrack.my.id/">
+    <meta name="description" content="TaskTrack Akademik adalah pusat kendali visual tugas kuliah mahasiswa. Dilengkapi papan Kanban interaktif, kalender akademik, hitung mundur tenggat presisi, serta pengingat Telegram &amp; Discord.">
+    <meta name="keywords" content="TaskTrack, TaskTrack Akademik, manajemen tugas kuliah, pengingat deadline mahasiswa, papan kanban tugas, kalender akademik">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="TaskTrack Akademik">
+    <meta property="og:title" content="TaskTrack Akademik — Manajemen Tugas &amp; Pengingat Kuliah">
+    <meta property="og:description" content="Pusat kendali visual tugas kuliah mahasiswa dengan papan Kanban, kalender akademik, dan pengingat otomatis Telegram &amp; Discord.">
+    <meta property="og:url" content="https://tasktrack.my.id/">
+    <meta property="og:image" content="https://tasktrack.my.id/assets/images/logo-app.png">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "TaskTrack Akademik",
+        "url": "https://tasktrack.my.id/",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "description": "Aplikasi manajemen tugas dan pengingat tenggat perkuliahan mahasiswa dengan papan Kanban, kalender akademik, serta notifikasi Telegram dan Discord."
+    }
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#0a0c10">
@@ -43,7 +64,7 @@ $logged_user = $_SESSION['user'] ?? null;
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=<?= time() ?>">
+    <link rel="stylesheet" href="css/style.css?v=<?= @filemtime(__DIR__ . '/css/style.css') ?: '1' ?>">
     <script>
         (function() {
             try {

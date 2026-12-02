@@ -6,8 +6,9 @@ if (!is_writable(session_save_path())) {
     session_save_path(sys_get_temp_dir());
 }
 if (session_status() === PHP_SESSION_NONE) {
+    @ini_set('session.gc_maxlifetime', '2592000');
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => 2592000,
         'path' => '/',
         'domain' => '',
         'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
