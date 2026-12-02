@@ -5,3 +5,6 @@ anti-slop/
 .env
 data/mail_previews/
 Testing/
+node_modules/
+whatsapp-gateway/node_modules/
+whatsapp-gateway/auth_info_baileys/

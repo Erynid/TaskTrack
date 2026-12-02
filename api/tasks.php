@@ -12,25 +12,7 @@
  * - DELETE /api/tasks.php?id={id}   (Delete Resource: Existence Check, 200 / 404)
  */
 
-if (!is_writable(session_save_path())) {
-    session_save_path(sys_get_temp_dir());
-}
-if (session_status() === PHP_SESSION_NONE) {
-    @ini_set('session.gc_maxlifetime', '2592000');
-    session_set_cookie_params([
-        'lifetime' => 2592000,
-        'path' => '/',
-        'domain' => '',
-        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]);
-    session_start();
-}
-
-header('Content-Type: application/json; charset=utf-8');
-header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
+require_once __DIR__ . '/_bootstrap.php';
 
 // CORS Policy untuk origin yang diizinkan
 $allowedOrigins = ['https://tasktrack.my.id', 'https://www.tasktrack.my.id', 'http://localhost', 'http://127.0.0.1'];
