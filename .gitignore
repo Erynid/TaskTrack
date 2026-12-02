@@ -3,8 +3,14 @@ skill/
 design/
 anti-slop/
 .env
-data/mail_previews/
+.env.*
+!.env.example
+data/
 Testing/
 node_modules/
 whatsapp-gateway/node_modules/
 whatsapp-gateway/auth_info_baileys/
+*.log
+*.pem
+*.key
+.cloudflared/

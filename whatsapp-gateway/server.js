@@ -141,7 +141,12 @@ async function startWhatsApp() {
                 if (shouldReconnect) {
                     setTimeout(startWhatsApp, 3000);
                 } else {
-                    console.log('[WA] Sesi telah keluar (logged out). Silakan restart untuk scan QR baru.');
+                    console.log('[WA] Sesi telah keluar (logged out). Membersihkan sesi lama & menyiapkan QR baru...');
+                    try {
+                        fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+                        fs.mkdirSync(AUTH_DIR, { recursive: true });
+                    } catch (_) {}
+                    setTimeout(startWhatsApp, 2000);
                 }
             } else if (connection === 'open') {
                 currentQr = null;
